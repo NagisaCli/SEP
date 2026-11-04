@@ -172,6 +172,43 @@ namespace SEP.PluginPanel.UI
 
         private void OpenPluginFlyout(PluginCard card, Button anchor)
         {
+            try
+            {
+                BuildPluginFlyout(card, anchor);
+                Log.Write("bar menu opened: " + card.Name);
+            }
+            catch (Exception ex) when (IsMenuError(ex))
+            {
+                Log.Write("bar menu failed: " + card.Name + ": " + ex);
+                try
+                {
+                    CloseFlyout();
+                    var menu = new ContextMenu { PlacementTarget = anchor, Placement = _vm.IsBarVertical ? PlacementMode.Right : PlacementMode.Bottom };
+                    foreach (var action in FlyoutActions(card))
+                    {
+                        var item = new MenuItem { Header = action.Caption, ToolTip = action.ToolTipText };
+                        item.Click += (sender, args) => Run(action);
+                        menu.Items.Add(item);
+                    }
+                    if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "No commands", IsEnabled = false });
+                    menu.IsOpen = true;
+                    Log.Write("bar basic menu opened: " + card.Name);
+                }
+                catch (Exception fallback) when (IsMenuError(fallback))
+                {
+                    Log.Write("bar basic menu failed: " + card.Name + ": " + fallback);
+                    _vm.ShowPanel();
+                }
+            }
+        }
+
+        private static bool IsMenuError(Exception ex) =>
+            ex is InvalidOperationException || ex is InvalidCastException || ex is ArgumentException ||
+            ex is FormatException || ex is ResourceReferenceKeyNotFoundException ||
+            ex is System.Windows.Markup.XamlParseException || ex is System.ComponentModel.Win32Exception;
+
+        private void BuildPluginFlyout(PluginCard card, Button anchor)
+        {
             var content = BeginFlyout(FlyoutKind.Plugin, anchor);
             content.Children.Add(PluginHeader(card));
             var actions = FlyoutActions(card);

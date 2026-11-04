@@ -540,7 +540,7 @@
         </Style>
 
         <!-- segmented choice: Buttons | Status only | Hidden -->
-        <Style x:Key="Segment" TargetType="RadioButton">
+        <Style x:Key="SegmentButton" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Text2}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
@@ -1082,9 +1082,9 @@
 
                         <Border Background="{DynamicResource Track}" CornerRadius="7" Padding="2" Margin="0,12,0,0" HorizontalAlignment="Left">
                             <StackPanel Orientation="Horizontal">
-                                <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Name}" IsChecked="{Binding IsButtons}" Content="Buttons" ToolTip="Its commands as buttons on the card" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Name}" IsChecked="{Binding IsStatusOnly}" Content="Status only" ToolTip="No buttons: just whether it is running (commands stay in the menu and search)" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Name}" IsChecked="{Binding IsHidden}" Content="Hidden" ToolTip="Not on the panel (still found by search and shortcuts)" />
+                                <RadioButton Style="{StaticResource SegmentButton}" GroupName="{Binding Name}" IsChecked="{Binding IsButtons}" Content="Buttons" ToolTip="Its commands as buttons on the card" />
+                                <RadioButton Style="{StaticResource SegmentButton}" GroupName="{Binding Name}" IsChecked="{Binding IsStatusOnly}" Content="Status only" ToolTip="No buttons: just whether it is running (commands stay in the menu and search)" />
+                                <RadioButton Style="{StaticResource SegmentButton}" GroupName="{Binding Name}" IsChecked="{Binding IsHidden}" Content="Hidden" ToolTip="Not on the panel (still found by search and shortcuts)" />
                             </StackPanel>
                         </Border>
 

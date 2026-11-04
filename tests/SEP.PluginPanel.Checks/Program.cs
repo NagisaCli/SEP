@@ -129,6 +129,82 @@ internal static class Program
                     Require(store.Manifest == null, "A removed manifest still lists plug-ins.");
                 }
             });
+            Check("Bar flyout separator resolves a brush in the active theme", () =>
+            {
+                string root = TempDir();
+                using (var store = new PanelStore(Path.Combine(root, "manifest.json"), Path.Combine(root, "user.json")))
+                {
+                    var vm = new PanelViewModel(store, new Host(), new ShortcutFilter());
+                    var view = new BarView(vm);
+                    var method = typeof(BarView).GetMethod("Separator", BindingFlags.NonPublic | BindingFlags.Instance);
+                    var divider = (System.Windows.Controls.Border)method.Invoke(view, null);
+                    Require(divider.Background != null, "The command menu separator has no brush.");
+                    vm.Close();
+                }
+            });
+            Check("The customize page paints its segmented control in both themes", () =>
+            {
+                string root = TempDir();
+                using (var store = new PanelStore(Path.Combine(root, "manifest.json"), Path.Combine(root, "user.json")))
+                {
+                    var vm = new PanelViewModel(store, new Host(), new ShortcutFilter());
+                    vm.Cards.Add(Card(command: "Plugin.Show"));
+                    var view = new PanelView(vm);
+                    var window = new System.Windows.Window
+                    {
+                        Width = 420, Height = 700, Left = -4000, Top = -4000, ShowInTaskbar = false, ShowActivated = false,
+                        WindowStyle = System.Windows.WindowStyle.None, Content = view,
+                    };
+                    try
+                    {
+                        window.Show();
+                        vm.IsCustomizing = true;
+                        int segments = 0;
+                        foreach (string theme in new[] { Theme.Light, Theme.Dark })
+                        {
+                            vm.Theme = theme;
+                            var palette = Theme.Build(theme);
+                            Pump();
+                            view.UpdateLayout();
+                            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(420, 700, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                            bitmap.Render(view);
+                            Pump();
+                            var radios = Descendants(view).OfType<System.Windows.Controls.RadioButton>().ToList();
+                            segments = radios.Count;
+                            foreach (var radio in radios)
+                            {
+                                var on = radio.Template.FindName("On", radio) as System.Windows.Controls.Border;
+                                Require(on != null && on.Background is System.Windows.Media.SolidColorBrush, "A segment has no brush.");
+                                Require(Equals(on.Background, palette["Segment"]), "A segment does not use the Segment colour of " + theme + ".");
+                            }
+                        }
+                        Require(segments > 0, "The customize page showed no segmented control, so nothing was painted.");
+                    }
+                    finally
+                    {
+                        window.Close();
+                        vm.Close();
+                    }
+                }
+            });
+            Check("No view resource hides a palette token (E3D treats the resulting cast error as fatal)", () =>
+            {
+                // A view's own key wins over the merged palette, so {DynamicResource Name} would get a Style for a Brush
+                // property, which only throws when the element is painted.
+                string root = TempDir();
+                using (var store = new PanelStore(Path.Combine(root, "manifest.json"), Path.Combine(root, "user.json")))
+                {
+                    var vm = new PanelViewModel(store, new Host(), new ShortcutFilter());
+                    var views = new System.Windows.FrameworkElement[] { new PanelView(vm), new BarView(vm) };
+                    var palette = Theme.Build(vm.Theme);
+                    foreach (var view in views)
+                    {
+                        var hidden = palette.Keys.Cast<object>().Where(key => !Equals(view.Resources[key], palette[key])).ToList();
+                        Require(hidden.Count == 0, view.GetType().Name + " hides palette tokens: " + string.Join(", ", hidden));
+                    }
+                    vm.Close();
+                }
+            });
             Check("Nothing is saved before the panel has read your layout", () =>
             {
                 string root = TempDir(), user = Path.Combine(root, "user.json");
@@ -186,6 +262,24 @@ internal static class Program
 
     private static Dictionary<string, string> Palette(string field) =>
         (Dictionary<string, string>)typeof(Theme).GetField(field, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+
+    /// <summary>Lets the dispatcher finish layout and painting; what they throw surfaces here, as in E3D.</summary>
+    private static void Pump()
+    {
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static IEnumerable<System.Windows.DependencyObject> Descendants(System.Windows.DependencyObject parent)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (var deeper in Descendants(child)) yield return deeper;
+        }
+    }
 
     private static string TempDir()
     {

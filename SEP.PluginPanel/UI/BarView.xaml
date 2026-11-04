@@ -109,7 +109,7 @@
         </Style>
 
         <!-- hairline between the bar's sections; turns with the bar -->
-        <Style x:Key="Divider" TargetType="Border">
+        <Style x:Key="BarDividerStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource Border}" />
             <Setter Property="Width" Value="1" />
             <Setter Property="Height" Value="20" />
@@ -277,13 +277,13 @@
                     </Grid>
                 </Button>
 
-                <Border Style="{StaticResource Divider}" Visibility="{Binding HasPinned, Converter={StaticResource BoolToVis}}" />
+                <Border Style="{StaticResource BarDividerStyle}" Visibility="{Binding HasPinned, Converter={StaticResource BoolToVis}}" />
                 <ItemsControl ItemsSource="{Binding Pinned}" ItemTemplate="{StaticResource PinnedButton}" ItemsPanel="{StaticResource StripPanel}" Focusable="False" />
 
-                <Border Style="{StaticResource Divider}" />
+                <Border Style="{StaticResource BarDividerStyle}" />
                 <ItemsControl x:Name="Tiles" ItemsSource="{Binding BarPlugins}" ItemTemplate="{StaticResource PluginTile}" ItemsPanel="{StaticResource StripPanel}" Focusable="False" />
 
-                <Border Style="{StaticResource Divider}" />
+                <Border Style="{StaticResource BarDividerStyle}" />
                 <!-- search: the field slides open in the bar, results drop below it -->
                 <Grid>
                     <Button x:Name="SearchButton" Style="{StaticResource BarButton}" Click="OnSearchButton" ToolTip="Find a command (any plug-in)">
