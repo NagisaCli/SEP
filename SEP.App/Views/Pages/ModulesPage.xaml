@@ -3,58 +3,192 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="Modules" Style="{StaticResource SepPage}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="32,30,32,32" MaxWidth="620" HorizontalAlignment="Left">
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <!-- A list row that reads as a selectable row: accent wash when chosen, grey wash on hover. -->
+        <Style x:Key="LaunchListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Margin" Value="0,0,0,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource SepFocusVisual}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Row" Background="Transparent" CornerRadius="{StaticResource SepRadiusS}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SepFillBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SepAccentSoftBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LaunchList" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource LaunchListItem}"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="VirtualizingPanel.IsVirtualizingWhenGrouping" Value="True"/>
+        </Style>
+    </Page.Resources>
+
+    <Grid Margin="32,26,32,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,18">
             <TextBlock Text="Launch workspace" Style="{StaticResource SepPageTitle}" FontSize="28"/>
-            <TextBlock Text="Choose a module and a project to get started." Style="{StaticResource SepBody}" Margin="0,8,0,26"/>
+            <TextBlock Text="Pick a module, pick a project, launch. Double-click a project or press Enter to launch it." Style="{StaticResource SepBody}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.Style><Style TargetType="Grid"><Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Modules, grouped by product -->
+            <Border Style="{StaticResource SepCard}" Padding="10,12">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Module" Style="{StaticResource SepBodyStrong}" Margin="8,0,0,8"/>
+                    <ListBox x:Name="ModuleBox" Style="{StaticResource LaunchList}" ItemsSource="{Binding Routes}" SelectedItem="{Binding SelectedRoute}"
+                             AutomationProperties.Name="Module" MouseDoubleClick="OnListDoubleClick" KeyDown="OnListKeyDown">
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource SepGroupHeader}" Margin="12,12,0,4"/>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Module.Label}" Style="{StaticResource SepBody}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Module.Executable}" Style="{StaticResource SepCaption}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Projects, searchable -->
+            <Border Grid.Column="2" Style="{StaticResource SepCard}" Padding="10,12">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="8,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Project" Style="{StaticResource SepBodyStrong}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding ProjectCountText}" Style="{StaticResource SepCaption}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        <ui:TextBox x:Name="ProjectSearch" Grid.Column="2" Width="240" PlaceholderText="Search code, name or library"
+                                    Text="{Binding ProjectFilter, UpdateSourceTrigger=PropertyChanged}" Icon="{ui:SymbolIcon Symbol=Search20}"
+                                    ClearButtonEnabled="True" PreviewKeyDown="OnSearchKeyDown" AutomationProperties.Name="Search projects"/>
+                    </Grid>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding ReferenceSummary}" Style="{StaticResource SepCaption}" TextWrapping="Wrap" Margin="12,10,8,0"/>
+                    <Grid>
+                        <ListBox x:Name="ProjectBox" Style="{StaticResource LaunchList}" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}"
+                                 AutomationProperties.Name="Project" VirtualizingPanel.IsVirtualizing="True"
+                                 MouseDoubleClick="OnListDoubleClick" KeyDown="OnListKeyDown">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="22"/>
+                                            <ColumnDefinition Width="Auto" MinWidth="64"/>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ui:SymbolIcon Symbol="Star20" Filled="True" FontSize="14" Foreground="{DynamicResource SepWarningBrush}" VerticalAlignment="Center"
+                                                       Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Code}" Style="{StaticResource SepBodyStrong}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Title}" Style="{StaticResource SepBody}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding Library}" Style="{StaticResource SepCaption}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="No project matches this search." Style="{StaticResource SepCaption}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding NoProjectMatches, Converter={StaticResource BoolToVisibility}}"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- Launch bar -->
+        <Border Grid.Row="2" Style="{StaticResource SepCard}" Margin="0,16,0,0" Padding="18,14">
             <StackPanel>
-                <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-                <TextBlock Text="Module" Style="{StaticResource SepBodyStrong}" Margin="0,0,0,8"/>
-                <ComboBox x:Name="ModuleBox" ItemsSource="{Binding Routes}" SelectedItem="{Binding SelectedRoute}" DisplayMemberPath="Display" MinWidth="400" MinHeight="42" MaxDropDownHeight="420" IsTextSearchEnabled="True" TextSearch.TextPath="Display"/>
-                <TextBlock Text="Project" Style="{StaticResource SepBodyStrong}" Margin="0,20,0,8"/>
-                <ComboBox x:Name="ProjectBox" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}" DisplayMemberPath="Display" MinHeight="42" MaxDropDownHeight="360" IsTextSearchEnabled="True" TextSearch.TextPath="Display"/>
-                <TextBlock Text="{Binding ReferenceSummary}" Style="{StaticResource SepCaption}" TextWrapping="Wrap" Margin="2,10,0,22"/>
-                <Expander Header="Sign-in and options" IsExpanded="False" Padding="0" Margin="0,0,0,20">
-                    <StackPanel Margin="2,12,2,4">
-                        <CheckBox Content="Sign in automatically" IsChecked="{Binding Automatic}" Margin="0,0,0,12"/>
-                        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                            <StackPanel><TextBlock Text="Username" Margin="0,0,0,6"/><TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                            <StackPanel Grid.Column="2"><TextBlock Text="Password" Margin="0,0,0,6"/><PasswordBox x:Name="PasswordInput" PasswordChanged="OnPasswordChanged"/></StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding LaunchTitle}" Style="{StaticResource SepBodyStrong}" FontSize="15" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Style="{StaticResource SepCaption}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding SignInSummary, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding StatusText, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:ProgressRing IsIndeterminate="True" Width="22" Height="22" Margin="0,0,12,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+                        <ui:Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+                        <ToggleButton x:Name="OptionsToggle" Content="Sign-in and options" Margin="0,0,8,0" MinHeight="36" Padding="14,0"/>
+                        <ui:Button Content="Open without project" Command="{Binding OpenModuleCommand}" MinHeight="36" Margin="0,0,8,0"
+                                   ToolTip="Start the module with AVEVA's own project and login screens."/>
+                        <ui:Button Content="Launch" Appearance="Primary" Icon="{ui:SymbolIcon Symbol=Play20}" Command="{Binding LaunchCommand}" MinWidth="120" MinHeight="36">
+                            <ui:Button.Style><Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}"><Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+                                <DataTrigger Binding="{Binding SelectedProject}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+                                <DataTrigger Binding="{Binding SelectedRoute}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+                            </Style.Triggers></Style></ui:Button.Style>
+                        </ui:Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Sign-in and maintenance options, folded away until asked for -->
+                <Grid Margin="0,16,0,0" Visibility="{Binding IsChecked, ElementName=OptionsToggle, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.Style><Style TargetType="Grid"><Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="24"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <CheckBox Content="Sign in automatically" IsChecked="{Binding Automatic}" Margin="0,0,0,10"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel><TextBlock Text="Username" Style="{StaticResource SepCaption}" Margin="0,0,0,4"/><TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                            <StackPanel Grid.Column="2"><TextBlock Text="Password" Style="{StaticResource SepCaption}" Margin="0,0,0,4"/><PasswordBox x:Name="PasswordInput" PasswordChanged="OnPasswordChanged"/></StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="MDB" Style="{StaticResource SepCaption}" Margin="0,0,0,4"/>
+                                <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <ComboBox IsEditable="True" ItemsSource="{Binding Mdbs}" Text="{Binding Mdb, UpdateSourceTrigger=PropertyChanged}" ToolTip="Required for direct sign-in to data modules."/>
+                                    <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Symbol=ArrowDownload20}" ToolTip="Load MDBs" AutomationProperties.Name="Load MDBs" Command="{Binding LoadMdbsCommand}" Margin="6,0,0,0"/>
+                                </Grid>
+                            </StackPanel>
                         </Grid>
-                        <TextBlock Text="MDB" Margin="0,12,0,6"/>
-                        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <ComboBox IsEditable="True" ItemsSource="{Binding Mdbs}" Text="{Binding Mdb, UpdateSourceTrigger=PropertyChanged}" ToolTip="Required for direct sign-in to data modules."/>
-                            <ui:Button Grid.Column="1" Content="Load MDBs" Command="{Binding LoadMdbsCommand}" Margin="10,0,0,0"/>
-                        </Grid>
-                        <CheckBox Content="Remember sign-in for this project and module" IsChecked="{Binding Remember}" Margin="0,12,0,10"/>
-                        <WrapPanel>
-                            <ui:Button Content="Save" Command="{Binding SaveProfileCommand}" Margin="0,0,8,8"/>
-                            <ui:Button Content="Forget" Command="{Binding ForgetProfileCommand}" Margin="0,0,8,8"/>
-                            <ui:Button Content="Use ADMIN account" Command="{Binding UseAdminCommand}" IsEnabled="{Binding CanUseAdmin}" Margin="0,0,0,8"/>
-                        </WrapPanel>
-                        <Separator Margin="0,8,0,16"/>
-                        <WrapPanel>
-                            <ui:Button Content="Module paths" Command="{Binding EditPathsCommand}" Margin="0,0,8,8"/>
-                            <ui:Button Content="Refresh variables" Command="{Binding RefreshVariablesCommand}" Margin="0,0,8,8"/>
-                            <ui:Button Content="Open without project" Command="{Binding OpenModuleCommand}" Margin="0,0,0,8"/>
+                        <WrapPanel Margin="0,10,0,0">
+                            <CheckBox Content="Remember sign-in for this project and module" IsChecked="{Binding Remember}" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                            <ui:Button Content="Save" Command="{Binding SaveProfileCommand}" Margin="0,0,8,0"/>
+                            <ui:Button Content="Forget" Command="{Binding ForgetProfileCommand}" Margin="0,0,8,0"/>
+                            <ui:Button Content="Use ADMIN account" Command="{Binding UseAdminCommand}" IsEnabled="{Binding CanUseAdmin}"/>
                         </WrapPanel>
                     </StackPanel>
-                </Expander>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Maintenance" Style="{StaticResource SepCaption}" Margin="0,0,0,6"/>
+                        <ui:Button Content="Module paths" Icon="{ui:SymbolIcon Symbol=FolderOpen20}" Command="{Binding EditPathsCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,8"/>
+                        <ui:Button Content="Refresh variables" Icon="{ui:SymbolIcon Symbol=ArrowSync20}" Command="{Binding RefreshVariablesCommand}" HorizontalAlignment="Stretch"
+                                   ToolTip="Re-read the selected project's evars scripts."/>
+                    </StackPanel>
+                </Grid>
             </StackPanel>
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <ui:Button Content="Launch" Appearance="Primary" Command="{Binding LaunchCommand}" MinWidth="132" MinHeight="42">
-                    <ui:Button.Style><Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}"><Style.Triggers>
-                        <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedProject}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedRoute}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
-                    </Style.Triggers></Style></ui:Button.Style>
-                </ui:Button>
-                <TextBlock Grid.Column="1" Text="{Binding SignInSummary}" Style="{StaticResource SepCaption}" VerticalAlignment="Center" Margin="16,0,0,0"/>
-            </Grid>
-            <TextBlock Text="{Binding StatusText}" Style="{StaticResource SepCaption}" TextWrapping="Wrap" Margin="0,14,0,0"/>
-            <ui:Button Content="Cancel" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Margin="0,12,0,0">
-                <ui:Button.Style><Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></ui:Button.Style>
-            </ui:Button>
-        </StackPanel>
-    </ScrollViewer>
+        </Border>
+    </Grid>
 </Page>

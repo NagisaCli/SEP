@@ -38,8 +38,8 @@ internal static class DialogRendering
                 Render(paths, Path.Combine(output, "module-paths.png"));
                 var page = new ModulesPage();
                 var vm = (ModulesViewModel)page.DataContext;
-                var modulePicker = (ComboBox)page.FindName("ModuleBox");
-                var projectPicker = (ComboBox)page.FindName("ProjectBox");
+                var modulePicker = (System.Windows.Controls.Primitives.Selector)page.FindName("ModuleBox");
+                var projectPicker = (System.Windows.Controls.Primitives.Selector)page.FindName("ProjectBox");
                 Render(new Window { Width = 1120, Height = 850, Content = page }, Path.Combine(output, "modules-page.png"), () =>
                 {
                 if (modulePicker.Items.Count != 18 || projectPicker.Items.Count != catalog.Projects.Count)
@@ -54,6 +54,16 @@ internal static class DialogRendering
                             throw new InvalidOperationException("A project selection reset the chosen module.");
                     }
                 }
+                var last = catalog.Projects.Last();
+                vm.ProjectFilter = last.Code ?? last.Name;
+                if (projectPicker.Items.Count == 0 || projectPicker.Items.Count == catalog.Projects.Count
+                    || vm.SelectedProject?.Matches(vm.ProjectFilter) != true)
+                    throw new InvalidOperationException("Project search did not narrow the list to the selected match.");
+                vm.ProjectFilter = "no-such-project-zz";
+                if (projectPicker.Items.Count != 0 || vm.SelectedProject != null || !vm.NoProjectMatches || vm.LaunchCommand.CanExecute(null) && vm.SelectedProject != null)
+                    throw new InvalidOperationException("An empty search still left a hidden project selected.");
+                vm.ProjectFilter = "";
+                if (projectPicker.Items.Count != catalog.Projects.Count) throw new InvalidOperationException("Clearing the search did not restore every project.");
                 vm.SetProject(catalog.Projects.First(), catalog.Projects);
                 vm.SelectedRoute = vm.Routes.First(route => route.Module.Id == "design");
                 if (vm.Projects.Count != catalog.Projects.Count) throw new InvalidOperationException("Inline project-set selection is incomplete.");

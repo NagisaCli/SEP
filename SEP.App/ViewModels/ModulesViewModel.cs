@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +16,15 @@ public partial class ModulesViewModel : ObservableObject
     public sealed record ProjectChoice(ProjectItem Project)
     {
         public string Display => (Project.Code ?? Project.Name) + "  ·  " + Project.LibraryName;
+        public string Code => Project.Code ?? Project.Badge;
+        public string Title => string.Equals(Project.Title, Code, StringComparison.OrdinalIgnoreCase) ? "" : Project.Title;
+        public string Library => Project.LibraryName;
+        public bool IsFavorite => Project.IsFavorite;
+        public override string ToString() => Display;
+        /// <summary>Picker search: what the row shows, not file paths (every share path contains "e3d").</summary>
+        public bool Matches(string keyword) => string.IsNullOrWhiteSpace(keyword)
+            || new[] { Project.Code, Project.Name, Project.Title, Project.LibraryName, Project.Description }
+                .Any(value => value?.Contains(keyword, StringComparison.OrdinalIgnoreCase) == true);
     }
     private readonly IProjectCatalog _catalog;
     private readonly ModuleCatalog _modules;
@@ -41,6 +52,13 @@ public partial class ModulesViewModel : ObservableObject
     [ObservableProperty] private bool _remember;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _signInSummary = "Use AVEVA login";
+    [ObservableProperty] private string _projectFilter = "";
+    [ObservableProperty] private bool _noProjectMatches;
+    [ObservableProperty] private string _projectCountText = "";
+    public string LaunchTitle => SelectedRoute is not { } route ? "Choose a module"
+        : SelectedProject is not { } project ? "Choose a project for " + route.Module.Label
+        : route.Product.Label + " " + route.Module.Label + "  ·  " + project.Code
+          + (_projectSet is { Count: > 1 } ? " (+" + (_projectSet.Count - 1) + " in set)" : "");
     public bool CanUseAdmin => SelectedRoute?.Product.Id == "admin";
 
     public ModulesViewModel(IProjectCatalog catalog, ModuleCatalog modules, ModuleLaunchService launcher, ToastService toasts,
@@ -48,6 +66,8 @@ public partial class ModulesViewModel : ObservableObject
     {
         _catalog = catalog; _modules = modules; _launcher = launcher; _toasts = toasts;
         _profiles = profiles; _environments = environments;
+        CollectionViewSource.GetDefaultView(Routes).GroupDescriptions.Add(new PropertyGroupDescription("Product.Label"));
+        CollectionViewSource.GetDefaultView(Projects).Filter = item => item is ProjectChoice choice && choice.Matches(ProjectFilter.Trim());
         Refresh(); SetProject(catalog.ActiveProject);
     }
     public void Refresh()
@@ -65,14 +85,31 @@ public partial class ModulesViewModel : ObservableObject
         Projects.Clear();
         foreach (var item in (projectSet ?? _catalog.Projects).OrderByDescending(item => item.IsFavorite)
             .ThenBy(item => item.IsSharedLibrary).ThenBy(item => item.Code ?? item.Name)) Projects.Add(new(item));
+        ProjectFilter = "";
         SelectedProject = Projects.FirstOrDefault(choice => choice.Project.BatPath == previous) ?? Projects.FirstOrDefault();
+        UpdateProjectCount();
         // A project-picker change keeps the selected module. Only an explicit project action applies a saved preference.
         string? preferred = project == null ? null : _profiles.SavedPreferredModule(project.BatPath);
         if (preferred != null) SelectedRoute = Routes.FirstOrDefault(route => route.Module.Id == preferred) ?? SelectedRoute;
         LoadSignIn();
     }
-    partial void OnSelectedProjectChanged(ProjectChoice? value) => LoadSignIn();
-    partial void OnSelectedRouteChanged(ModuleRoute? value) { OnPropertyChanged(nameof(CanUseAdmin)); LoadSignIn(); }
+    partial void OnSelectedProjectChanged(ProjectChoice? value) { OnPropertyChanged(nameof(LaunchTitle)); LoadSignIn(); }
+    partial void OnSelectedRouteChanged(ModuleRoute? value) { OnPropertyChanged(nameof(CanUseAdmin)); OnPropertyChanged(nameof(LaunchTitle)); LoadSignIn(); }
+    partial void OnProjectFilterChanged(string value)
+    {
+        var view = CollectionViewSource.GetDefaultView(Projects);
+        view.Refresh();
+        // Keep the highlighted project inside what the search shows, so Enter launches what is visible.
+        if (SelectedProject == null || !view.Contains(SelectedProject))
+            SelectedProject = view.Cast<ProjectChoice>().FirstOrDefault();
+        UpdateProjectCount();
+    }
+    private void UpdateProjectCount()
+    {
+        int shown = CollectionViewSource.GetDefaultView(Projects).Cast<object>().Count();
+        NoProjectMatches = shown == 0 && Projects.Count > 0;
+        ProjectCountText = shown == Projects.Count ? Projects.Count + " projects" : shown + " of " + Projects.Count;
+    }
     partial void OnAutomaticChanged(bool value) => UpdateSignInSummary();
     partial void OnUserNameChanged(string value) => UpdateSignInSummary();
     private void UpdateSignInSummary() => SignInSummary = Automatic ? "Direct sign-in" + (string.IsNullOrWhiteSpace(UserName) ? "" : " · " + UserName) : "Use AVEVA login";
