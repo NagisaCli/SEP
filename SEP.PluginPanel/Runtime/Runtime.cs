@@ -97,12 +97,12 @@ namespace SEP.PluginPanel
             public bool Rechecking;
         }
 
-        public static void Evaluate(IEnumerable<PluginCard> cards, Func<string, bool> hasCommand = null)
+        public static void Evaluate(IEnumerable<PluginCard> cards, Func<string, bool> hasCommand = null, bool startupPending = false)
         {
             var loaded = LoadedAssemblies();
             // PMLLIB may separate its folders with ';' or spaces, and folders may contain spaces: match whole folders
             string pmllib = ";" + NormalizeDir(Environment.GetEnvironmentVariable("PMLLIB")).ToLowerInvariant() + ";";
-            foreach (var card in cards) Evaluate(card, loaded, pmllib, hasCommand);
+            foreach (var card in cards) Evaluate(card, loaded, pmllib, hasCommand, startupPending);
         }
 
         /// <summary>
@@ -186,7 +186,7 @@ namespace SEP.PluginPanel
 
         private static bool IsBoundary(char c) => c == ';' || c == '"' || c == '(' || c == ')' || char.IsWhiteSpace(c);
 
-        private static void Evaluate(PluginCard card, ConcurrentDictionary<string, bool> loaded, string pmllib, Func<string, bool> hasCommand)
+        private static void Evaluate(PluginCard card, ConcurrentDictionary<string, bool> loaded, string pmllib, Func<string, bool> hasCommand, bool startupPending)
         {
             if (!string.IsNullOrEmpty(card.Path) && !FolderExists(card.Path))
             {
@@ -197,7 +197,11 @@ namespace SEP.PluginPanel
             var missingPml = card.PmlPaths.Where(p => !OnPmlLib(pmllib, p)).ToList();
             var commands = card.Actions.Where(a => a.Kind == "command").Select(a => a.Command)
                 .Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var missingCommands = hasCommand == null ? new List<string>() : commands.Where(c => !hasCommand(c)).ToList();
+            var primary = card.Actions.Where(a => a.Kind == "command" && a.Featured).Select(a => a.Command)
+                .Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (primary.Count == 0) primary = commands;
+            var missingCommands = hasCommand == null ? new List<string>() : primary.Where(c => !hasCommand(c)).ToList();
+            var optionalMissing = hasCommand == null ? new List<string>() : commands.Except(primary, StringComparer.OrdinalIgnoreCase).Where(c => !hasCommand(c)).ToList();
             // Registered commands are stronger evidence than a package's assembly filename.
             if (hasCommand != null && commands.Count > 0 && missingCommands.Count == 0) missingAddins.Clear();
             if (card.Addins.Count == 0 && card.PmlPaths.Count == 0 && commands.Count == 0)
@@ -210,6 +214,7 @@ namespace SEP.PluginPanel
                 var parts = new List<string>();
                 if (card.Addins.Count > 0) parts.Add("Add-in loaded: " + string.Join(", ", card.Addins));
                 if (card.PmlPaths.Count > 0) parts.Add("PML on PMLLIB: " + string.Join(", ", card.PmlPaths));
+                if (optionalMissing.Count > 0) parts.Add("Unavailable optional commands: " + string.Join(", ", optionalMissing));
                 card.SetState(PluginState.Ready, card.Addins.Count > 0 ? "Running" : "Ready", string.Join("\n", parts));
                 return;
             }
@@ -218,7 +223,8 @@ namespace SEP.PluginPanel
             if (missingPml.Count > 0) why.Add("Not on this session's PMLLIB: " + string.Join(", ", missingPml));
             if (missingCommands.Count > 0) why.Add("Commands not registered: " + string.Join(", ", missingCommands));
             why.Add("If enabled during this session, open a new E3D session. If this persists, check the plug-in deployment and startup log.");
-            card.SetState(PluginState.NotLoaded, "Not loaded", string.Join("\n", why));
+            card.SetState(startupPending ? PluginState.Starting : PluginState.NotLoaded,
+                startupPending ? "Starting" : "Not loaded", string.Join("\n", why));
         }
 
         private static string NormalizeDir(string path) => (path ?? string.Empty).Trim().Trim('"').Replace('/', '\\').TrimEnd('\\');

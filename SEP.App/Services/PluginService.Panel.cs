@@ -228,6 +228,7 @@ public sealed partial class PluginService
             Tooltip = tooltip,
             Kind = type.Equals("Macro", StringComparison.OrdinalIgnoreCase) ? "macro" : "command",
             Command = run,
+            NativeCommand = command?.Element(ns + "Key")?.Value?.Trim(),
             Image = tool.Element(ns + "ImageResourceId")?.Value?.Trim(),
         };
     }
@@ -258,7 +259,7 @@ public sealed partial class PluginService
             result.Tools.Add(new(key, toolXml));
             autoTools.Add(key);
             if (panel)
-                result.Actions.Add(new PanelActionDto { Id = key, Caption = caption, Tooltip = tooltip, Kind = "macro", Command = macro, Featured = featured });
+                result.Actions.Add(new PanelActionDto { Id = key, Caption = caption, Tooltip = tooltip, Kind = "macro", Command = macro, NativeCommand = key, Featured = featured });
         }
 
         // 1. a dedicated launcher macro (e.g. launch_pipe_aligner.mac) is the main button
@@ -694,6 +695,7 @@ public sealed partial class PluginService
         [JsonPropertyName("tooltip")] public string? Tooltip { get; set; }
         [JsonPropertyName("kind")] public string Kind { get; set; } = "macro";
         [JsonPropertyName("command")] public string Command { get; set; } = string.Empty;
+        [JsonPropertyName("nativeCommand")] public string? NativeCommand { get; set; }
         [JsonPropertyName("image")] public string? Image { get; set; }
         [JsonPropertyName("group")] public string? Group { get; set; }
         [JsonPropertyName("featured")] public bool Featured { get; set; }

@@ -151,10 +151,12 @@ namespace SEP.PluginPanel.UI
             var card = Data<PluginCard>(sender);
             var anchor = (Button)sender;
             if (card == null) return;
+            _vm.RefreshStatus();
+            Log.Write("bar tile clicked: " + card.Name + " (" + card.StateText + ")");
             if (_flyout == FlyoutKind.Plugin && _flyoutAnchor == anchor) { CloseFlyout(); return; }
             // one command: the tile is the button
             var actions = FlyoutActions(card);
-            if (actions.Count == 1 && card.State != PluginState.Missing) { Run(actions[0]); return; }
+            if (actions.Count == 1 && (card.State == PluginState.Ready || card.State == PluginState.Enabled)) { Run(actions[0]); return; }
             OpenPluginFlyout(card, anchor);
         }
 

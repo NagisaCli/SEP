@@ -19,6 +19,9 @@ namespace SEP.PluginPanel.UI
         private readonly ShortcutFilter _shortcuts;
         private readonly DispatcherTimer _saveTimer;
         private readonly DispatcherTimer _reloadTimer;
+        private readonly DispatcherTimer _statusTimer;
+        private DateTime _startupUntil;
+        public bool IsPanelVisible { get; set; }
         private List<string> _recent = new List<string>();
         private PanelAction _runningAction;
         /// <summary>Set once the files were read: saving before that would replace your layout with an empty one.</summary>
@@ -38,6 +41,13 @@ namespace SEP.PluginPanel.UI
                 // a timer tick comes from E3D's message loop: an exception must not get past here
                 try { Reload(); }
                 catch (Exception ex) { Log.Write("reload: " + ex); }
+            };
+            _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _statusTimer.Tick += (s, e) =>
+            {
+                if (_runningAction != null || !(IsBarVisible || IsPanelVisible)) return;
+                try { RefreshStatus(force: true); }
+                catch (Exception ex) { Log.Write("status refresh: " + ex.Message); }
             };
             var dispatcher = Dispatcher.CurrentDispatcher;
             _store.FilesChanged += () => dispatcher.BeginInvoke(new Action(() => { _reloadTimer.Stop(); _reloadTimer.Start(); }));
@@ -85,6 +95,8 @@ namespace SEP.PluginPanel.UI
                 var saved = _store.User.Bar;
                 _bar = new BarLayout { Visible = saved?.Visible ?? false, X = saved?.X, Y = saved?.Y, Vertical = saved?.Vertical ?? false };
             }
+            if (_startupUntil == default(DateTime)) _startupUntil = DateTime.UtcNow.AddSeconds(15);
+            _statusTimer.Start();
             RefreshStatus(force: true);
             RebuildShortcuts();
             Raise(nameof(Theme)); Raise(nameof(PanelShortcut)); Raise(nameof(HasPanelShortcut)); Raise(nameof(IsBarVertical));
@@ -132,7 +144,10 @@ namespace SEP.PluginPanel.UI
             var now = DateTime.UtcNow;
             if (!force && now - _statusAt < StatusTtl) return;
             _statusAt = now;
-            StatusProbe.Evaluate(Cards, _host.HasCommand);
+            var previous = Cards.ToDictionary(card => card.Name, card => card.State);
+            StatusProbe.Evaluate(Cards, _host.HasCommand, DateTime.UtcNow < _startupUntil);
+            foreach (var card in Cards.Where(card => previous[card.Name] != card.State))
+                Log.Write("status " + card.Name + ": " + card.StateText + " | " + card.StateDetail.Replace("\n", " | "));
             Raise(nameof(Summary)); Raise(nameof(AttentionCount)); Raise(nameof(ReadyCount)); Raise(nameof(NeedsAttention));
         }
 
@@ -373,7 +388,13 @@ namespace SEP.PluginPanel.UI
             var elapsed = Stopwatch.StartNew();
             Log.Write($"run start {action.Key} ({action.Kind}: {action.Command})");
             RunResult result;
-            if (action.Kind == "command" && !_host.HasCommand(action.Command))
+            if (action.Kind == "macro" && !string.IsNullOrEmpty(action.NativeCommand) && _host.HasCommand(action.NativeCommand))
+            {
+                Log.Write("native ribbon dispatch: " + action.NativeCommand);
+                try { result = _host.Run("command", action.NativeCommand); }
+                catch (Exception ex) { result = RunResult.Failure(ex.Message); }
+            }
+            else if (action.Kind == "command" && !_host.HasCommand(action.Command))
             {
                 result = RunResult.Failure("command " + action.Command + " is not registered in this session. Check the plug-in startup log and deployment.");
             }
@@ -656,6 +677,7 @@ namespace SEP.PluginPanel.UI
         public void Close()
         {
             _reloadTimer.Stop();
+            _statusTimer.Stop();
             CancelRecording();
             SaveNow();
         }

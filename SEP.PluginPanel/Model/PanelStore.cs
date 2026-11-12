@@ -143,7 +143,7 @@ namespace SEP.PluginPanel.Model
                 }
                 var custom = card.Actions.Where(a => a.IsCustom).Select(a => new ManifestAction
                 {
-                    Id = a.Id, Caption = a.Caption, Tooltip = a.Tooltip, Kind = a.Kind, Command = a.Command, Image = a.Image, Group = a.Group, Featured = a.Featured,
+                    Id = a.Id, Caption = a.Caption, Tooltip = a.Tooltip, Kind = a.Kind, Command = a.Command, NativeCommand = a.NativeCommand, Image = a.Image, Group = a.Group, Featured = a.Featured,
                 }).ToList();
                 if (custom.Count > 0) up.Custom = custom;
 

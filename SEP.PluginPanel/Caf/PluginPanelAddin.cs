@@ -116,7 +116,7 @@ namespace SEP.PluginPanel.Caf
         {
             if (_instance != null) return;
             _instance = new CafPanel();
-            Log.Write("CAF add-in started in " + Path.GetFileName(System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName));
+            Log.Write("CAF add-in " + typeof(PluginPanelAddin).Assembly.GetName().Version + " started in " + Path.GetFileName(System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName));
         }
 
         public static void Stop()
@@ -183,6 +183,7 @@ namespace SEP.PluginPanel.Caf
         private void OnWindowClosed()
         {
             if (_stopped) return;
+            _runtime.Hidden();
             try { if (_showCommand != null) _showCommand.Checked = false; }
             catch (Exception ex) { Log.Write("closed: " + ex.Message); }
         }
@@ -194,6 +195,7 @@ namespace SEP.PluginPanel.Caf
             if (_window.Visible && !focusSearch)
             {
                 _window.Hide();
+                _runtime.Hidden();
                 _showCommand.Checked = false;
                 return;
             }
@@ -249,8 +251,8 @@ namespace SEP.PluginPanel.Caf
 
             var lines = (command ?? string.Empty).Replace("\r\n", "\n").Split('\n').Select(l => l.TrimEnd()).Where(l => l.Trim().Length > 0).ToList();
             if (lines.Count == 0) return RunResult.Failure("empty command");
-            if (lines.Count == 1) return RunPml(lines[0]);
-            // several lines (or PML2 the command line refuses): run them as a macro
+            if (!PmlInvocation.RequiresMacro(lines)) return RunPml(lines[0]);
+            // PML2 expressions need macro parsing, including a single lazy-loaded function or form invocation.
             string dir = Path.Combine(Path.GetTempPath(), "SEP");
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, $"panel-{System.Diagnostics.Process.GetCurrentProcess().Id}-{++_macroCounter % 20}.mac");

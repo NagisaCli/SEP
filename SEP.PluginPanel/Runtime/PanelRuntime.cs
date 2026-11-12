@@ -71,7 +71,8 @@ namespace SEP.PluginPanel
         }
 
         /// <summary>The window became visible: refresh the status of every plug-in (unless that was a moment ago).</summary>
-        public void Shown() => ViewModel.RefreshStatus();
+        public void Shown() { ViewModel.IsPanelVisible = true; ViewModel.RefreshStatus(); }
+        public void Hidden() => ViewModel.IsPanelVisible = false;
 
         public void FocusSearch()
         {

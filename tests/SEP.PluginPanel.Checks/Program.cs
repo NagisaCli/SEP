@@ -92,6 +92,79 @@ internal static class Program
                 Require(card.State == PluginState.NotLoaded && card.StateDetail.Contains("Commands not registered"), "Missing command was hidden.");
                 Require(!card.StateDetail.Contains("It was enabled after"), "An unproven startup cause was asserted.");
             });
+            Check("Optional diagnostics do not mark a working launcher as unloaded", () =>
+            {
+                var card = Card(command: "Plugin.Show", featured: true);
+                card.Actions.Add(new PanelAction(card, new ManifestAction { Id = "Diag", Kind = "command", Command = "Plugin.Diagnostics" }, false));
+                StatusProbe.Evaluate(new[] { card }, key => key == "Plugin.Show");
+                Require(card.State == PluginState.Ready && card.StateDetail.Contains("optional"), card.StateDetail);
+                StatusProbe.Evaluate(new[] { card }, key => key == "Plugin.Diagnostics");
+                Require(card.State == PluginState.NotLoaded, "A missing primary launcher was hidden.");
+            });
+            Check("Startup registration is pending, then becomes ready without a command click", () =>
+            {
+                var card = Card(command: "Plugin.Show");
+                StatusProbe.Evaluate(new[] { card }, key => false, startupPending: true);
+                Require(card.State == PluginState.Starting, "Startup was reported as a persistent load failure.");
+                StatusProbe.Evaluate(new[] { card }, key => true, startupPending: true);
+                Require(card.State == PluginState.Ready, "A newly registered command did not become ready.");
+                StatusProbe.Evaluate(new[] { card }, key => false, startupPending: false);
+                Require(card.State == PluginState.NotLoaded, "A persistent missing command stayed in startup state.");
+            });
+            Check("Single-line PML2 actions use macro parsing", () =>
+            {
+                Require(PmlInvocation.RequiresMacro(new[] { "call !!pasteCadAids()" }), "PML2 call was parsed as a raw command.");
+                Require(PmlInvocation.RequiresMacro(new[] { "show !!equnozzle" }), "Lazy-loaded form was parsed as a raw command.");
+                Require(PmlInvocation.RequiresMacro(new[] { "!value = 1", "$P $!value" }), "Multiple lines were not a macro.");
+                Require(!PmlInvocation.RequiresMacro(new[] { "PML REHASH ALL" }), "Simple native command was unnecessarily wrapped.");
+            });
+            Check("A ribbon macro uses its registered native command and never replays a failure", () =>
+            {
+                string root = TempDir();
+                using (var store = new PanelStore(Path.Combine(root, "manifest.json"), Path.Combine(root, "user.json")))
+                {
+                    var host = new Host { Result = RunResult.Failure("bounded native failure") };
+                    var vm = new PanelViewModel(store, host, new ShortcutFilter());
+                    var card = Card();
+                    var action = new PanelAction(card, new ManifestAction { Id = "Paste", Kind = "macro", Command = "call !!paste()", NativeCommand = "Native.Paste" }, false);
+                    vm.Cards.Add(card);
+                    vm.Run(action); Pump();
+                    Require(host.Calls == 1 && host.LastKind == "command" && host.LastCommand == "Native.Paste", "Native failure replayed the raw macro or bypassed CAF.");
+                    vm.Close();
+                }
+            });
+            Check("Custom macros do not reuse a package ribbon command", () =>
+            {
+                string root = TempDir();
+                using (var store = new PanelStore(Path.Combine(root, "manifest.json"), Path.Combine(root, "user.json")))
+                {
+                    var host = new Host(); var vm = new PanelViewModel(store, host, new ShortcutFilter()); var card = Card();
+                    vm.Cards.Add(card);
+                    vm.Run(new PanelAction(card, new ManifestAction { Id = "Custom", Kind = "macro", Command = "show !!custom", NativeCommand = "Native.Show" }, true)); Pump();
+                    Require(host.Calls == 1 && host.LastKind == "macro" && host.LastCommand == "show !!custom", "Custom macro was replaced by a native command.");
+                    vm.Close();
+                }
+            });
+            Check("Visible panel refreshes late startup registrations and stops polling on close", () =>
+            {
+                string root = TempDir();
+                using (var store = new PanelStore(Path.Combine(root, "manifest.json"), Path.Combine(root, "user.json")))
+                {
+                    bool available = false;
+                    var host = new Host { CommandAvailable = key => available };
+                    var vm = new PanelViewModel(store, host, new ShortcutFilter()); vm.Reload();
+                    var card = Card(command: "Plugin.Show"); vm.Cards.Add(card); vm.IsPanelVisible = true; vm.RefreshStatus(force: true);
+                    Require(card.State == PluginState.Starting, "Startup fixture did not begin pending.");
+                    var timer = (DispatcherTimer)typeof(PanelViewModel).GetField("_statusTimer", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(vm);
+                    timer.Interval = TimeSpan.FromMilliseconds(1); available = true;
+                    var frame = new DispatcherFrame();
+                    var deadline = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                    deadline.Tick += (sender, args) => { deadline.Stop(); frame.Continue = false; };
+                    deadline.Start(); Dispatcher.PushFrame(frame);
+                    Require(card.State == PluginState.Ready, "Visible panel retained a stale startup dot.");
+                    vm.Close(); Require(!timer.IsEnabled, "Status timer survived panel shutdown.");
+                }
+            });
             Check("Queued and nested clicks execute only once", () =>
             {
                 string testRoot = Path.Combine(Path.GetTempPath(), "sep-check-" + Guid.NewGuid().ToString("N"));
@@ -297,10 +370,10 @@ internal static class Program
         return command;
     }
 
-    private static PluginCard Card(string addin = null, string pml = null, string command = null)
+    private static PluginCard Card(string addin = null, string pml = null, string command = null, bool featured = false)
     {
         var card = new PluginCard(new ManifestPlugin { Name = "Test", Addins = addin == null ? null : new List<string> { addin }, PmlPaths = pml == null ? null : new List<string> { pml } });
-        if (command != null) card.Actions.Add(new PanelAction(card, new ManifestAction { Id = "Show", Kind = "command", Command = command, Caption = "Show" }, false));
+        if (command != null) card.Actions.Add(new PanelAction(card, new ManifestAction { Id = "Show", Kind = "command", Command = command, Caption = "Show", Featured = featured }, false));
         return card;
     }
 
@@ -344,8 +417,11 @@ internal static class Program
     {
         public int Calls;
         public Action OnRun;
-        public RunResult Run(string kind, string command) { Calls++; OnRun?.Invoke(); return RunResult.Success(); }
-        public bool HasCommand(string key) => true;
+        public string LastKind, LastCommand;
+        public RunResult Result;
+        public Func<string, bool> CommandAvailable;
+        public RunResult Run(string kind, string command) { Calls++; LastKind = kind; LastCommand = command; OnRun?.Invoke(); return Result ?? RunResult.Success(); }
+        public bool HasCommand(string key) => CommandAvailable == null || CommandAvailable(key);
         public void TogglePanel(bool focusSearch) { }
         public void ShowPanel() { }
         public void ToggleBar(bool focusSearch) { }

@@ -32,6 +32,8 @@ namespace SEP.PluginPanel.Model
         Missing,
         /// <summary>Nothing to check (no add-in, no PML folder).</summary>
         Enabled,
+        /// <summary>The native host is still registering its startup commands.</summary>
+        Starting,
     }
 
     public static class PanelModes
@@ -58,6 +60,7 @@ namespace SEP.PluginPanel.Model
             Tooltip = source.Tooltip;
             Kind = string.Equals(source.Kind, "command", StringComparison.OrdinalIgnoreCase) ? "command" : "macro";
             _command = source.Command ?? string.Empty;
+            NativeCommand = isCustom ? null : source.NativeCommand;
             Image = source.Image;
             Group = source.Group;
             Featured = source.Featured;
@@ -72,6 +75,7 @@ namespace SEP.PluginPanel.Model
         public string DefaultCaption { get; }
         public string Tooltip { get; }
         public string Kind { get; }
+        public string NativeCommand { get; }
         public string Image { get; }
         public string Group { get; }
         public bool Featured { get; }

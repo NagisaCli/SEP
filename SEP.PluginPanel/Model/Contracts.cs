@@ -46,6 +46,7 @@ namespace SEP.PluginPanel.Model
         /// <summary>"command" (a CAF command key) or "macro" (a PML command line).</summary>
         [DataMember(Name = "kind")] public string Kind { get; set; }
         [DataMember(Name = "command")] public string Command { get; set; }
+        [DataMember(Name = "nativeCommand", EmitDefaultValue = false)] public string NativeCommand { get; set; }
         /// <summary>The .uic ImageResourceId (e.g. AvevaSharedIcons:ID_EYE); only used to pick a glyph.</summary>
         [DataMember(Name = "image")] public string Image { get; set; }
         [DataMember(Name = "group")] public string Group { get; set; }
