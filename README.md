@@ -191,12 +191,14 @@ its own add-in. SEP used to take the first one its folder walk met, which visite
 
 - copies under `obj\`, `artifacts\` or a test project are never registered or imported;
 - the rest rank `bin\` (of the plug-in or its active E3D version folder) first, then the version folder, the plug-in
-  root and other folders; within a rank the highest AssemblyVersion wins, then the shortest path;
+  root and other folders; within a rank the highest AssemblyVersion wins, then the newest file, then the shortest path;
 - a source-tree copy (`src\`, `source\`) is used only for an add-in with no other copy, and never imported;
 - an add-in whose file name is not its assembly name (a renamed copy) is never registered;
 - every add-in chosen from several copies is listed in the plug-in's diagnostics and in `sep_debug.log`;
 - a deployment whose recorded source (`.sep_managed_addins.json`) is not the chosen copy is relinked at the next sync,
-  and add-ins that no longer qualify are withdrawn with their `DesignAddins.xml` entry.
+  and add-ins that no longer qualify are withdrawn with their `DesignAddins.xml` entry. If the replaced build was the
+  newer one (an add-in that only had a current build under `obj\`), the log says `WARNING Add-in …`: publish that
+  build to the plug-in's `bin\`.
 
 ```powershell
 dotnet run --project tests/SEP.AddinSources.Checks -c Release

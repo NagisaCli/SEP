@@ -136,6 +136,32 @@ try
     PluginService.SyncDesignAddins(install, new[] { plugin });
     Equal(before, log.Count, "a second sync with the allowed source in place changes nothing");
 
+    // ── EEXP on 2026-11-12: deployed from an obj build newer than every allowed copy ──────
+    string eexp = Path.Combine(temp, "Plugins", "EEXP");
+    string runtime = Emit(eexp, @"deploy\runtime\EEXP.Addin.dll", "EEXP.Addin", "0.1.0", addin: true);
+    string eexpObj = Emit(eexp, @"src\EEXP.E3D\obj\Release\net472\EEXP.Addin.dll", "EEXP.Addin", "0.1.0", addin: true);
+    File.SetLastWriteTimeUtc(runtime, new DateTime(2026, 9, 29, 13, 45, 0, DateTimeKind.Utc));
+    string eexpTarget = Path.Combine(install, "EEXP.Addin.dll");
+    string eexpPdb = Path.Combine(install, "EEXP.Addin.pdb");
+    File.Copy(eexpObj, eexpTarget);
+    File.WriteAllText(eexpPdb, "symbols of the obj build");
+    File.SetLastWriteTimeUtc(eexpTarget, new DateTime(2026, 11, 4, 11, 23, 0, DateTimeKind.Utc));
+    var trackedNow = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(trackingPath))!.AsArray();
+    trackedNow.Add(new System.Text.Json.Nodes.JsonObject
+    {
+        ["AddinName"] = "EEXP.Addin", ["SourceDll"] = eexpObj, ["TargetDll"] = eexpTarget, ["TargetPdb"] = eexpPdb, ["DeployedAt"] = DateTime.UtcNow,
+    });
+    File.WriteAllText(trackingPath, trackedNow.ToJsonString());
+    var eexpSel = PluginService.SelectAssemblies("EEXP", Directory.EnumerateFiles(eexp, "*.dll", SearchOption.AllDirectories), eexp, null, null);
+    Equal(runtime, eexpSel.Addins.Single().FullPath, "the obj build is never used; deploy\\runtime is the allowed copy");
+    var eexpPlugin = new PluginInfo { Name = "EEXP", Path = eexp, AddinAssemblies = eexpSel.Addins, Enabled = true };
+    PluginService.SyncDesignAddins(install, new[] { plugin, eexpPlugin });
+    Equal(File.GetLastWriteTimeUtc(runtime), File.GetLastWriteTimeUtc(eexpTarget), "EEXP relinked from deploy\\runtime");
+    True(log.Any(l => l.StartsWith("WARNING Add-in EEXP.Addin", StringComparison.Ordinal) && l.Contains("newer than the allowed copy")),
+        "replacing a newer build is logged as a warning");
+    True(!File.Exists(eexpPdb), "symbols of the replaced build are removed");
+    True(log.All(l => !l.StartsWith("WARNING Add-in TrueColor", StringComparison.Ordinal)), "no warning when the allowed copy is the newer build");
+
     Console.WriteLine($"SEP add-in source checks passed: {checks}");
     return 0;
 }

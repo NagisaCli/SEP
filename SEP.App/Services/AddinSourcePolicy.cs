@@ -32,7 +32,8 @@ public sealed record DllCandidate(string Path, string RelativePath, DllSourceKin
 /// TrueColor from src\obj\Release (2.0.1) and silently replaced the installed 2.0.2 at the next E3D start.
 /// Rules: obj\ and artifacts\ copies are never used; the rest rank bin\ first, then the version folder, the
 /// plug-in root, other folders and finally the source tree; within a rank the highest AssemblyVersion wins, then
-/// the shortest relative path, so the choice never depends on the order the file system lists folders in.
+/// the newest file, then the shortest relative path, so the choice never depends on the order the file system
+/// lists folders in.
 /// </summary>
 public static class AddinSourcePolicy
 {
@@ -80,6 +81,7 @@ public static class AddinSourcePolicy
             .Select(p => new DllCandidate(p, Relative(p, pluginRoot), Classify(p, pluginRoot, versionDir), AssemblyVersion(p)))
             .OrderBy(c => c.Kind)
             .ThenByDescending(c => c.Version ?? new Version(0, 0))
+            .ThenByDescending(c => LastWrite(c.Path))
             .ThenBy(c => c.RelativePath.Length)
             .ThenBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -115,6 +117,12 @@ public static class AddinSourcePolicy
             return read(md, md.GetAssemblyDefinition());
         }
         catch { return default; }
+    }
+
+    private static DateTime LastWrite(string path)
+    {
+        try { return File.GetLastWriteTimeUtc(path); }
+        catch { return DateTime.MinValue; }
     }
 
     private static bool IsUnder(string path, string dir)

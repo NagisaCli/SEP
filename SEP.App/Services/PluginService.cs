@@ -2165,6 +2165,15 @@ public sealed partial class PluginService
                     // one even when size and time happen to match, so the recorded source is always the allowed one
                     needsDeploy = true;
                     AddinLog($"Add-in {addinName}: relinking {targetDll} from {asm.FullPath} (was {tracked.SourceDll}).");
+                    var oldVersion = AddinSourcePolicy.AssemblyVersion(targetDll);
+                    var newVersion = AddinSourcePolicy.AssemblyVersion(asm.FullPath);
+                    if ((oldVersion != null && newVersion != null && newVersion < oldVersion) ||
+                        (oldVersion == newVersion && File.GetLastWriteTimeUtc(asm.FullPath) < File.GetLastWriteTimeUtc(targetDll).AddSeconds(-2)))
+                    {
+                        // the disallowed copy was the newer build: say so, the plug-in needs a release in bin\
+                        AddinLog($"WARNING Add-in {addinName}: the replaced build ({oldVersion}, {File.GetLastWriteTime(targetDll):yyyy-MM-dd HH:mm}) is newer than " +
+                                 $"the allowed copy ({newVersion}, {File.GetLastWriteTime(asm.FullPath):yyyy-MM-dd HH:mm}); publish the current build to the plug-in's bin\\ folder.");
+                    }
                 }
                 else
                 {
@@ -2195,6 +2204,10 @@ public sealed partial class PluginService
                             {
                                 File.Copy(asm.PdbPath, targetPdb, true);
                             }
+                        }
+                        else if (tracked?.TargetPdb != null && File.Exists(tracked.TargetPdb))
+                        {
+                            File.Delete(tracked.TargetPdb);   // symbols of the replaced build would not match the new DLL
                         }
 
                         stillDeployed.RemoveAll(d => d.AddinName.Equals(addinName, StringComparison.OrdinalIgnoreCase));
