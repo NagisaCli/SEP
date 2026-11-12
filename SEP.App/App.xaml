@@ -9,9 +9,9 @@
                 <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Resources/Wpf.Ui.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Resources/Theme/Dark.xaml" />
                 <!-- SEP semantic brushes (swapped by ThemeService) and the styles built on them -->
-                <ResourceDictionary Source="pack://application:,,,/Themes/SepTheme.Dark.xaml" />
-                <ResourceDictionary Source="pack://application:,,,/Themes/SepStyles.xaml" />
-                <ResourceDictionary Source="pack://application:,,,/Themes/Generic.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/SEP;component/Themes/SepTheme.Dark.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/SEP;component/Themes/SepStyles.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/SEP;component/Themes/Generic.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Converters -->

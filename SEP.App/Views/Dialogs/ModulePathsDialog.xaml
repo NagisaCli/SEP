@@ -1,0 +1,34 @@
+<ui:FluentWindow x:Class="SEP.App.Views.Dialogs.ModulePathsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:svc="clr-namespace:SEP.App.Services"
+    Title="Module paths" Width="760" Height="530" MinWidth="620" MinHeight="480"
+    WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True"
+    WindowBackdropType="{x:Static svc:ThemeService.Backdrop}"
+    Background="{DynamicResource SepPageBrush}" Foreground="{DynamicResource SepTextBrush}">
+    <Grid Margin="24,0,24,20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ui:TitleBar Title="Module paths" ShowMinimize="False" ShowMaximize="False"/>
+        <StackPanel Grid.Row="1" Margin="0,16,0,0">
+            <TextBlock Text="Managed products" Style="{StaticResource SepSheetTitle}"/>
+            <TextBlock Text="Each product keeps its own initializer and application paths. Project variables and library references are managed together. PDMS is excluded."
+                Style="{StaticResource SepCaption}" TextWrapping="Wrap" Margin="0,8,0,16"/>
+            <ItemsControl ItemsSource="{Binding}"><ItemsControl.ItemTemplate><DataTemplate>
+                <StackPanel Margin="0,0,0,14"><TextBlock Text="{Binding Label}" Style="{StaticResource SepBodyStrong}" Margin="0,0,0,5"/>
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <ui:TextBox Text="{Binding Root, UpdateSourceTrigger=PropertyChanged}"/>
+                        <ui:Button Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Click="OnBrowse"/>
+                    </Grid>
+                </StackPanel>
+            </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+        </StackPanel>
+        <Grid Grid.Row="2"><Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Style="{StaticResource SepCaption}" Margin="0,0,0,12"/>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button Content="Cancel" Click="OnCancel" Margin="0,0,8,0"/>
+                <ui:Button Content="Save paths" Appearance="Primary" Click="OnSave"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

@@ -88,9 +88,9 @@ public partial class OverviewViewModel : ObservableObject
 
     public void Refresh()
     {
-        var projects = _catalog.Projects;
+        var projects = _catalog.Projects.Where(p => !p.IsSharedLibrary).ToList();
         ProjectCount = projects.Count;
-        MyCount = _catalog.MyProjects.Count;
+        MyCount = _catalog.MyProjects.Count(p => !p.IsSharedLibrary);
         LibraryCount = _catalog.Libraries.Count;
         UnreachableLibraries = _catalog.Libraries.Count(l => !l.IsReachable);
         CategoryCount = _catalog.Categories.Count;
@@ -105,7 +105,7 @@ public partial class OverviewViewModel : ObservableObject
         ActiveLabel = !hasActive ? Strings.Main_NoActiveProjectSet : (s.LastMode == "all" ? Strings.Launch_AllName : s.LastLaunched!);
         ActiveMode = !hasActive ? Strings.Overview_ActiveHint : s.LastMode switch
         {
-            "all" => string.Format(Strings.My_CountFormat, _catalog.MyProjects.Count),
+            "all" => string.Format(Strings.My_CountFormat, _catalog.MyProjects.Count(p => !p.IsSharedLibrary)),
             "library" => Strings.Main_ModeLibrary,
             _ => Strings.Overview_ModeSingle,
         };
@@ -115,7 +115,7 @@ public partial class OverviewViewModel : ObservableObject
         E3dInstallText = E3dInstallOk ? install : Strings.Diag_InstallDirMissing;
 
         // diffed, not refilled: a presence change must not re-create (and re-animate) every quick-launch card
-        CollectionSync.Sync(QuickLaunch, _catalog.MyProjects.Take(8).ToList());
+        CollectionSync.Sync(QuickLaunch, _catalog.MyProjects.Where(p => !p.IsSharedLibrary).Take(8).ToList());
         CollectionSync.Sync(Recent, projects.Where(p => p.DiscoveredAt != null).OrderByDescending(p => p.DiscoveredAt).ThenBy(p => p.Name).Take(6).ToList());
         CollectionSync.Sync(Online, projects.Where(p => p.IsOnline).OrderByDescending(p => p.OnlineCount).Take(6).ToList());
 

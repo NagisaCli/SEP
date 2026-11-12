@@ -103,6 +103,10 @@ public sealed class MyProjectGroupRecord
 /// </summary>
 public sealed class ProjectMetaRecord
 {
+    [JsonPropertyName("role")] public string Role { get; set; } = "auto";
+    [JsonPropertyName("detected_role"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DetectedRole { get; set; }
+    [JsonPropertyName("references")] public List<ProjectReferenceRecord> References { get; set; } = new();
+    [JsonPropertyName("references_scanned_at"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ReferencesScannedAt { get; set; }
     [JsonPropertyName("name"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Name { get; set; }
     [JsonPropertyName("category_id"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CategoryId { get; set; }
     [JsonPropertyName("tags"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Tags { get; set; }
@@ -112,6 +116,16 @@ public sealed class ProjectMetaRecord
     [JsonPropertyName("owner"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Owner { get; set; }
     [JsonPropertyName("updated_at"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? UpdatedAt { get; set; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>A startup dependency bound to a specific registered source, or unresolved after native discovery.</summary>
+public sealed class ProjectReferenceRecord
+{
+    [JsonPropertyName("code")] public string Code { get; set; } = string.Empty;
+    [JsonPropertyName("bat_path"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? BatPath { get; set; }
+    [JsonPropertyName("source")] public string Source { get; set; } = "manual";
+    [JsonPropertyName("databases")] public List<string> Databases { get; set; } = new();
+    public ProjectReferenceRecord Copy() => new() { Code = Code, BatPath = BatPath, Source = Source, Databases = new(Databases) };
 }
 
 /// <summary>A business category projects can be filed under (e3d_store.add_category): id = gen_id("cat", lower(name)).</summary>

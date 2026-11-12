@@ -7,7 +7,7 @@ namespace E3dAdmin.Services;
 
 public class AvevaProcessRunner : IAvevaProcessRunner
 {
-    private static Dictionary<string, string>? _cachedEnvironment;
+    private static readonly Dictionary<string, Dictionary<string, string>> _cachedEnvironments = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object _envLock = new();
 
     public async Task<ProcessRunResult> RunMacroAsync(AdminContext context, string macroContent, int timeoutSeconds = 0)
@@ -162,8 +162,8 @@ public class AvevaProcessRunner : IAvevaProcessRunner
     {
         lock (_envLock)
         {
-            if (_cachedEnvironment != null)
-                return _cachedEnvironment;
+            if (_cachedEnvironments.TryGetValue(Path.GetFullPath(adminDir), out var cached))
+                return cached;
 
             var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -209,8 +209,8 @@ public class AvevaProcessRunner : IAvevaProcessRunner
             }
 
             env["AVEVA_PRODUCT"] = "ADMIN";
-            _cachedEnvironment = env;
-            return _cachedEnvironment;
+            _cachedEnvironments[Path.GetFullPath(adminDir)] = env;
+            return env;
         }
     }
 }

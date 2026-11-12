@@ -13,8 +13,8 @@ public sealed record AdminResult(bool Success, string Message, AdminErrorKind? E
 
 /// <summary>
 /// Users and teams of AVEVA projects through the ADMIN module (adm.exe). Every call resolves the project's
-/// administrator credentials from <see cref="AdminCredentialStore"/> (SYSTEM/XXXXXX when none is saved) and
-/// passes the project's own evars so projects outside the ADMIN install's registration are found too.
+/// administrator credentials from the exact-source ADMIN launch profile, then <see cref="AdminCredentialStore"/>
+/// (SYSTEM/XXXXXX when none is saved), and passes the resolved project and library registrations.
 /// </summary>
 public interface IE3dAdminBridge
 {
@@ -22,7 +22,8 @@ public interface IE3dAdminBridge
     Task<AdminResult> VerifyCredentialsAsync(ProjectItem project, string adminUser, string adminPassword);
 
     Task<(List<UserInfo> Users, List<TeamInfo> Teams)> GetUsersAndTeamsAsync(ProjectItem project);
-    Task<List<string>> GetMdbsAsync(ProjectItem project);
+    Task<List<string>> GetMdbsAsync(ProjectItem project, AdminCredential? credential = null);
+    Task<List<ProjectDatabaseInfo>> GetProjectDatabasesAsync(ProjectItem project);
 
     Task<AdminResult> AddUserAsync(ProjectItem project, string username, string? team, string? password, string security, string? description);
     Task<AdminResult> DeleteUserAsync(ProjectItem project, string username);

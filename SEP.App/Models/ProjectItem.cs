@@ -21,6 +21,25 @@ public enum UsageState { Unknown, Free, InUse, Unreachable }
 /// <summary>A discovered E3D project (one evarsXXX.bat) as shown in the UI.</summary>
 public partial class ProjectItem : ObservableObject
 {
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSharedLibrary))]
+    private string _role = "auto";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSharedLibrary))]
+    private string? _detectedRole;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReferences))]
+    [NotifyPropertyChangedFor(nameof(ReferenceSummary))]
+    [NotifyPropertyChangedFor(nameof(ReferenceActionText))]
+    private IReadOnlyList<ProjectReferenceRecord> _references = Array.Empty<ProjectReferenceRecord>();
+
+    public bool IsSharedLibrary => Role == "library" || (Role == "auto" && DetectedRole == "library");
+    public bool HasReferences => References.Count > 0;
+    public string ReferenceSummary => "Libraries: " + string.Join(" · ", References.Select(r => r.Code + (string.IsNullOrEmpty(r.BatPath) ? " ?" : "")));
+    public string ReferenceActionText => HasReferences ? ReferenceSummary : "Add references";
+
     /// <summary>Stable id shared with the Python tool: "proj_" + sha1(lower(bat_path))[:12].</summary>
     public string Id { get; init; } = string.Empty;
 
@@ -239,6 +258,7 @@ public partial class ProjectItem : ObservableObject
             || BatPath.Contains(keyword, StringComparison.OrdinalIgnoreCase)
             || LibraryName.Contains(keyword, StringComparison.OrdinalIgnoreCase)
             || (Category?.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false)
-            || Tags.Any(t => t.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+              || Tags.Any(t => t.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+              || References.Any(r => r.Code.Contains(keyword, StringComparison.OrdinalIgnoreCase));
     }
 }

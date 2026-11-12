@@ -116,6 +116,7 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <ComboBox x:Name="StatusFilterBox" Style="{StaticResource FilterCombo}" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}" DisplayMemberPath="Label" ToolTip="{loc:Tr Edit_Status}" />
+                <ComboBox Style="{StaticResource FilterCombo}" ItemsSource="{Binding RoleFilters}" SelectedItem="{Binding RoleFilter}" DisplayMemberPath="Label" ToolTip="Projects or shared libraries" />
                 <ComboBox x:Name="TagFilterBox" Style="{StaticResource FilterCombo}" ItemsSource="{Binding TagFilters}" SelectedItem="{Binding TagFilter}" DisplayMemberPath="Label" ToolTip="{loc:Tr Edit_Tags}" />
                 <ui:Button Style="{StaticResource SepLinkButton}" Icon="{ui:SymbolIcon Symbol=DismissCircle20}" Content="{loc:Tr Filter_Clear}" Command="{Binding ClearFiltersCommand}" Margin="0,0,0,8" />
             </WrapPanel>

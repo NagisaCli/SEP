@@ -50,11 +50,56 @@ Hand out `dist\SEP-<version>-setup.zip` (or the `dist` folder). On the target PC
 
 ## How it launches E3D
 
-- **Single project** – the project's `evarsXXX.bat` is written into the `SEP MANAGED PROJECTS` block at the end of the local library's `custom_evars.bat`, then E3D is started.
-- **Whole library** – for a local library, `projects_dir=` in `evars.bat` / `evars.init` is pointed at the library root. A library on a file server (`\server\share`) is never written to: its projects go into this PC's managed block instead, so E3D shows the same list without SEP touching files other people share.
-- **All my projects** – every project in *My Projects* is written into the managed block, so all of them appear in the E3D login window.
+- **Modules** opens a dedicated module page. Choose a module, then **Choose project...**. Cards, groups,
+  multi-selection, library launch and **All my projects** carry their project selection to this page.
+- **Open module** starts the original AVEVA initializer directly without project or account arguments.
+- Startup and module selection do not scan plugins or probe project databases. Selected project scripts have
+  a four-second read limit, support cancellation and are cached within the SEP session; **Refresh variables** rereads them.
+- Project variables and referenced libraries are resolved once into a private startup snapshot. Each product
+  retains its own initialization and application paths. Installed initialization files are not rewritten by this launch path.
+- **Sign in automatically** supplies the selected project, username, password and MDB to the native AVEVA
+  startup parser. **Remember sign-in** encrypts the password for this Windows user and exact project/module.
+  Invalid credentials, licenses or MDB permissions can still require native interaction.
+
+E3D, Administration, Engineering and Diagrams are included; PDMS is excluded. **Module paths...** manages the four
+product roots. **Save profile** keeps the project's preferred module; **Forget sign-in** removes its saved login.
+The switch-only compatibility API retains the configured Monitor shortcut. Normal standalone module launch uses
+the native product entry directly. Plugin synchronization runs in plugin management rather than normal startup.
+
+See [Module launch 3.2](docs/MODULE_LAUNCH_3.2.0.md) for supported routes and validation.
+See [Module-first startup repair 3.2.1](docs/MODULE_LAUNCH_3.2.1_FIX.md) for the current flow and native verification limits.
 
 A folder is a project when it contains `evarsXXX.bat`; a folder whose sub-folders contain such files is a project library. Local paths and `\\server\share` are supported.
+
+The switch-only compatibility API still maintains a local managed block. Each managed project call uses its own library root as `projects_dir`, then restores the previous value. This
+keeps relative project scripts correct when local and network libraries are selected together. Administrator
+checks resolve directory tokens with a trailing separator and accept quoted `SET` assignments.
+
+Project environment regression checks (isolated temporary fixtures; includes real `cmd.exe` execution):
+
+```powershell
+dotnet run --project tests/SEP.ProjectEnvironment.Checks -c Release
+```
+
+## Project references and shared libraries (3.1)
+
+Click **Add references** / **Libraries: ...** on a project card or My Projects row. Select multiple registered
+sources once; **Launch** automatically registers their union with the project. One library can be referenced
+by several projects without moving between groups. The role filter separates **Projects**, **Shared libraries**
+and **All items**. Set the role in the references dialog; saved favorites and groups are retained.
+
+**Scan references** reads native ADMIN database registration attributes using saved administrator credentials.
+After **Save references**, exact script bindings and database evidence are retained. Scanning is explicit;
+idle SEP does not open every server project. Unresolved sources, conflicting project codes and unavailable
+required system databases are reported before configuration changes.
+
+Native filename origins identify the actual provider. Loading a provider does not recursively pull unrelated
+databases from its other MDBs. Manual nested references are expanded recursively. This changes startup
+registration only, never native Foreign/MDB inclusion.
+
+```powershell
+dotnet run --project tests/SEP.ProjectReferences.Checks -c Release
+```
 
 ## File-server load and project usage
 
@@ -109,6 +154,10 @@ The floating bar runs CAF commands with checked-state feedback suppressed for th
 original command setting. Otherwise a state button can interpret a plug-in's window visibility update as another
 click and repeatedly toggle the window until E3D overflows its stack. Repeated clicks are ignored while a command
 is queued or running. The log records the start and completion time of each invocation.
+
+The panel refreshes readiness while visible, gives startup registration a bounded Starting state, and distinguishes
+unavailable optional commands from a missing primary launcher. Ribbon macros prefer the registered native CAF
+command; fallback PML2 expressions use macro parsing even for a single line. Native failures are never replayed.
 
 Regression checks (requires the installed E3D assemblies):
 

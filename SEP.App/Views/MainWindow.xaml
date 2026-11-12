@@ -233,6 +233,7 @@
                                                            ToolTip="{loc:Tr Main_LaunchMenuTooltip}" AutomationProperties.Name="{loc:Tr Main_LaunchMenuTooltip}">
                                             <ui:DropDownButton.Flyout>
                                                 <ContextMenu>
+                                                    <MenuItem Header="Project &amp; module..." Command="{Binding LaunchProjectModuleCommand}" Icon="{ui:SymbolIcon Symbol=Rocket24}" />
                                                     <MenuItem Header="{loc:Tr Main_MenuLaunchAllMine}" Command="{Binding LaunchAllMineCommand}" Icon="{ui:SymbolIcon Symbol=Star24}" />
                                                     <MenuItem Header="{loc:Tr Main_MenuLaunchOnly}" Command="{Binding LaunchE3dOnlyCommand}" Icon="{ui:SymbolIcon Symbol=Play24}" />
                                                 </ContextMenu>
@@ -256,6 +257,8 @@
                                               PageType="{x:Type pages:MyProjectsPage}" Count="{Binding MyCount}" Click="OnNavClick"
                                               AllowDrop="True" Drop="NavMyProjects_Drop" DragOver="NavMyProjects_DragOver" />
                             <TextBlock Style="{StaticResource SepNavSectionLabel}" Text="{loc:Tr Nav_SectionEnvironment}" />
+                            <controls:NavItem x:Name="NavModules" Content="Modules" Symbol="Rocket24" TileBrush="{DynamicResource SepTileBlueBrush}"
+                                              PageType="{x:Type pages:ModulesPage}" Click="OnNavClick" />
                             <controls:NavItem x:Name="NavPlugins" Content="{loc:Tr Nav_Plugins}" Symbol="PuzzlePiece24" TileBrush="{DynamicResource SepTilePurpleBrush}"
                                               PageType="{x:Type pages:PluginsPage}" Click="OnNavClick" />
                             <controls:NavItem x:Name="NavUsers" Content="{loc:Tr Nav_UserAdmin}" Symbol="People24" TileBrush="{DynamicResource SepTileGreenBrush}"

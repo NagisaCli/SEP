@@ -140,6 +140,10 @@ public partial class App : Application
 
             services.AddSingleton<SepDataStore>();
             services.AddSingleton<AdminCredentialStore>();
+            services.AddSingleton<ModuleCatalog>();
+            services.AddSingleton<LaunchProfileStore>();
+            services.AddSingleton<ProjectEnvironmentService>();
+            services.AddSingleton<ModuleLaunchService>();
             services.AddSingleton<AdminListingCache>();
             services.AddSingleton<ThemeService>();
             services.AddSingleton<IDialogService, DialogService>();
@@ -155,8 +159,10 @@ public partial class App : Application
             services.AddSingleton<PluginDiscoveryService>();
             services.AddSingleton<ToastService>();
             services.AddSingleton<ProjectActions>();
+            services.AddSingleton<ProjectDependencyDiscovery>();
 
             services.AddSingleton<MainWindowViewModel>();
+            services.AddSingleton<ModulesViewModel>();
             services.AddSingleton<OverviewViewModel>();
             services.AddSingleton<ProjectsViewModel>();
             services.AddSingleton<MyProjectsViewModel>();
@@ -167,6 +173,7 @@ public partial class App : Application
             services.AddTransient<CreateProjectDialogViewModel>();
 
             services.AddSingleton<OverviewPage>();
+            services.AddSingleton<ModulesPage>();
             services.AddSingleton<ProjectsPage>();
             services.AddSingleton<MyProjectsPage>();
             services.AddSingleton<PluginsPage>();
@@ -208,37 +215,8 @@ public partial class App : Application
             mainWindow.Show();
             Log("MainWindow.Show() called successfully");
 
-            // After the first paint: adopt hand-written plug-in and project lines of custom_evars.bat, and bring
-            // E3D's SEP tab in line with the enabled plug-ins. Both scan every plug-in folder and write into the E3D
-            // folder; done before Show() they held the window back by seconds on every start.
-            var plugins = Services.GetRequiredService<PluginService>();
-            _ = Task.Run(() =>
-            {
-                AdoptionReport? report = null;
-                try
-                {
-                    report = plugins.AdoptLegacyConfigs();
-                    if (!report.Changed) plugins.SyncE3dRibbon();   // adoption syncs by itself when it changed something
-                }
-                catch (Exception ex)
-                {
-                    Log($"[AutoAdopt Error] {ex.Message}");
-                }
-                if (report is not { Changed: true }) return;
-                Dispatcher.BeginInvoke(() =>
-                {
-                    catalog.Data.Notifications.Insert(0, new NotificationRecord
-                    {
-                        Id = SepPaths.GenerateId("notif", DateTime.UtcNow.Ticks.ToString()),
-                        Level = "info",
-                        Title = Strings.Plugins_AdoptedTitle,
-                        Message = report.Message,
-                        CreatedAt = SepPaths.NowIso(),
-                    });
-                    catalog.Save();
-                    Log($"[AutoAdopt] {report.Message}");
-                });
-            });
+            // Plugin scanning belongs to the Plugins page, not application or module startup.
+            Log("Startup ready; plugin discovery is deferred until plugin management is opened.");
 
             // --shot-dir=<folder>: UI-check screenshots rendered from the visual tree (see Diagnostics/ScreenshotHook)
             string? shotDir = e.Args.FirstOrDefault(a => a.StartsWith("--shot-dir=", StringComparison.OrdinalIgnoreCase))?["--shot-dir=".Length..].Trim('"');

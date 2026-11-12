@@ -373,14 +373,17 @@ public sealed class E3dToolsService
         return m.Value.Split('\n').Select(l => ManagedCallRe.Match(l)).Where(x => x.Success).Select(x => x.Groups[1].Value).ToList();
     }
 
-    private static void WriteManaged(string custom, List<string> bats)
+    private void WriteManaged(string custom, List<string> bats)
     {
         var (text, enc) = SepPaths.ReadTextSmart(custom);
-        var lines = new List<string> { ":: >>> SEP MANAGED PROJECTS (do not edit) >>>" };
-        lines.AddRange(bats.Where(p => p.IndexOfAny(E3dLauncherService.DangerousBatChars) < 0).Select(p => $"if exist \"{p}\" call \"{p}\""));
-        lines.Add(":: <<< SEP MANAGED PROJECTS <<<");
-        string block = string.Join("\r\n", lines) + "\r\n";
-        text = ManagedBlockRe.Replace(text, string.Empty).TrimEnd('\r', '\n') + "\r\n\r\n" + block;
+        text = ProjectEnvironment.RewriteManagedBlock(text, bats
+            .Where(bat => bat.IndexOfAny(E3dLauncherService.DangerousBatChars) < 0)
+            .Select(bat =>
+            {
+                var project = _catalog.Projects.FirstOrDefault(p => string.Equals(p.BatPath, bat, StringComparison.OrdinalIgnoreCase));
+                var library = _catalog.Libraries.FirstOrDefault(l => l.Id == project?.LibraryId);
+                return (bat, library is { IsCollection: true } ? library.Path : null);
+            }));
         File.WriteAllText(custom, text, enc);
     }
 

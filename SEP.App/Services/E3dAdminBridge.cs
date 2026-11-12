@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using E3dAdmin.Models;
 using E3dAdmin.Services;
@@ -12,42 +13,49 @@ public class E3dAdminBridge : IE3dAdminBridge
 {
     private readonly AvevaAdminService _adminService;
     private readonly AdminCredentialStore _credentials;
+    private readonly IProjectCatalog _catalog;
+    private readonly ProjectEnvironmentService _environments;
+    private readonly ModuleCatalog? _modules;
+    private readonly LaunchProfileStore? _launchProfiles;
 
-    public E3dAdminBridge(AdminCredentialStore credentials)
+    public E3dAdminBridge(AdminCredentialStore credentials, IProjectCatalog catalog,
+        ProjectEnvironmentService? environments = null, ModuleCatalog? modules = null, LaunchProfileStore? launchProfiles = null)
     {
         _credentials = credentials;
+        _catalog = catalog;
+        _environments = environments ?? new ProjectEnvironmentService(catalog);
+        _modules = modules;
+        _launchProfiles = launchProfiles;
         _adminService = new AvevaAdminService(new AvevaProcessRunner());
     }
 
     // ── context ──────────────────────────────────────────────────────────────────
 
-    private AdminContext Context(ProjectItem project, AdminCredential? credential = null)
+    private AdminContext Context(ProjectItem project, AdminCredential? credential = null, bool includeReferences = true)
     {
         string code = project.Code ?? project.Name;
-        credential ??= _credentials.Resolve(code);
+        var savedLaunch = credential == null ? _launchProfiles?.Get(project.BatPath, "admin") : null;
+        credential ??= savedLaunch is { User.Length: > 0, Password.Length: > 0 }
+            ? new AdminCredential(savedLaunch.User, savedLaunch.Password) : _credentials.Resolve(code);
         var ctx = new AdminContext
         {
             Project = code.ToUpperInvariant(),
             AdminUser = credential.User,
             AdminPassword = credential.Password,
+            AdminDirectory = _modules?.Root("admin"),
         };
         // The project's evars tell adm.exe where the databases are; without them only projects that the
         // ADMIN install's custom_evars.bat happens to register can be opened.
-        var (_, vars) = ProjectEvars.Parse(project.BatPath, LibraryPathOf(project));
+        var vars = includeReferences ? _environments.Resolve(project).Variables
+            : ProjectEvars.Parse(project.BatPath, LibraryPathOf(project)).Variables;
         foreach (var kv in vars) ctx.Environment[kv.Key] = kv.Value;
         return ctx;
     }
 
-    private static string? LibraryPathOf(ProjectItem project)
+    private string? LibraryPathOf(ProjectItem project)
     {
-        // A project folder inside a library: the library is the parent of the project folder; a bat in the
-        // library root: the library is the bat's folder.
-        string dir = project.ProjectDir;
-        if (string.IsNullOrEmpty(dir)) return null;
-        string? batDir = System.IO.Path.GetDirectoryName(project.BatPath);
-        return string.Equals(batDir, dir, StringComparison.OrdinalIgnoreCase)
-            ? System.IO.Path.GetDirectoryName(dir)
-            : dir;
+        var library = _catalog.Libraries.FirstOrDefault(l => l.Id == project.LibraryId);
+        return library is { IsCollection: true } ? library.Path : null;
     }
 
     // ── queries ──────────────────────────────────────────────────────────────────
@@ -68,8 +76,12 @@ public class E3dAdminBridge : IE3dAdminBridge
     public Task<(List<UserInfo> Users, List<TeamInfo> Teams)> GetUsersAndTeamsAsync(ProjectItem project)
         => _adminService.ListUsersAndTeamsAsync(Context(project));
 
-    public Task<List<string>> GetMdbsAsync(ProjectItem project)
-        => _adminService.ListMdbsAsync(Context(project));
+    public Task<List<string>> GetMdbsAsync(ProjectItem project, AdminCredential? credential = null)
+        => _adminService.ListMdbsAsync(Context(project, credential));
+
+    public Task<List<ProjectDatabaseInfo>> GetProjectDatabasesAsync(ProjectItem project)
+        // Discovery must work even while a saved reference is unresolved and needs repair.
+        => _adminService.ListProjectDatabasesAsync(Context(project, includeReferences: false));
 
     // ── users ────────────────────────────────────────────────────────────────────
 

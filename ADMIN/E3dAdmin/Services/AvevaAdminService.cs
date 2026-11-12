@@ -124,6 +124,31 @@ FINISH
             .ToList();
     }
 
+    /// <summary>Read DB registration attributes only; does not include, exclude or save databases.</summary>
+    public async Task<List<ProjectDatabaseInfo>> ListProjectDatabasesAsync(AdminContext context)
+    {
+        AdminSafeguards.ValidateIdentifier(context.Project, nameof(context.Project));
+        const string macro = @"/*T
+!dbs = !!collectAllFor('DB', '', ce)
+do !db values !dbs
+  !dbName = !db.namedb
+  !dbType = !db.typedb
+  !dbForeign = !db.foreign
+  !dbFile = !db.filename
+  $P SEP_DB|$!dbType|$!dbForeign|$!dbFile|$!dbName
+enddo
+$P SEP_DB_END
+FINISH
+";
+        string output = await RunAsync(context, macro);
+        if (!output.Contains("SEP_DB_END", StringComparison.Ordinal) || output.Split('\n').Any(line => ErrorLineRe.IsMatch(line)))
+            throw new AvevaAdminException(AdminErrorKind.MacroError, FirstErrorText(output) ?? "ADMIN returned an incomplete database inventory.", output);
+        return output.Split('\n').Where(line => line.StartsWith("SEP_DB|", StringComparison.Ordinal))
+            .Select(line => line.TrimEnd('\r').Split('|', 5)).Where(parts => parts.Length == 5)
+            .Select(parts => new ProjectDatabaseInfo(parts[4].Trim(), parts[1].Trim(), parts[2].Trim().Equals("FOREIGN", StringComparison.OrdinalIgnoreCase), parts[3].Trim()))
+            .ToList();
+    }
+
     private static List<UserInfo> ParseUsers(string output)
     {
         var users = new List<UserInfo>();

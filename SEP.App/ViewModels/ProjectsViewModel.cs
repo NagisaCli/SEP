@@ -61,7 +61,6 @@ public sealed record FilterOption(string Value, string Label, string? Color = nu
 public partial class ProjectsViewModel : ObservableObject
 {
     private readonly IProjectCatalog _catalog;
-    private readonly IE3dLauncherService _launcherService;
     private readonly IE3dProjectService _projectService;
     private readonly SessionService _sessions;
     private readonly IDialogService _dialogs;
@@ -72,6 +71,12 @@ public partial class ProjectsViewModel : ObservableObject
     public ObservableCollection<FilterOption> CategoryFilters { get; } = new();
     public ObservableCollection<FilterOption> StatusFilters { get; } = new();
     public ObservableCollection<FilterOption> TagFilters { get; } = new();
+    public IReadOnlyList<FilterOption> RoleFilters { get; } = new[]
+    {
+        new FilterOption("project", "Projects"), new FilterOption("library", "Shared libraries"), new FilterOption("", "All items")
+    };
+    [ObservableProperty] private FilterOption? _roleFilter;
+    partial void OnRoleFilterChanged(FilterOption? value) => ApplyFilter();
 
     [ObservableProperty]
     private string _filterTab = "All"; // "All", "Mine", "Local", "Unc"
@@ -129,16 +134,16 @@ public partial class ProjectsViewModel : ObservableObject
     // pruned when a project leaves the catalog, so a removed library's projects are not kept alive by our handler
     private readonly HashSet<ProjectItem> _watched = new();
 
-    public ProjectsViewModel(IProjectCatalog catalog, IE3dLauncherService launcherService, IE3dProjectService projectService,
+    public ProjectsViewModel(IProjectCatalog catalog, IE3dProjectService projectService,
         SessionService sessions, IDialogService dialogs, ToastService toasts, ProjectActions actions)
     {
         _catalog = catalog;
-        _launcherService = launcherService;
         _projectService = projectService;
         _sessions = sessions;
         _dialogs = dialogs;
         _toasts = toasts;
         Actions = actions;
+        _roleFilter = RoleFilters[0];
 
         _rebuild = new CoalescedUiAction(Rebuild);
         _catalog.Changed += (_, _) => _rebuild.Request();
@@ -250,6 +255,8 @@ public partial class ProjectsViewModel : ObservableObject
         {
             var all = byLibrary[group.Library.Id].ToList();
             IEnumerable<ProjectItem> q = all;
+            if (RoleFilter?.Value == "library") q = q.Where(p => p.IsSharedLibrary);
+            else if (RoleFilter?.Value == "project") q = q.Where(p => !p.IsSharedLibrary);
             if (FilterTab == "Mine") q = q.Where(p => p.IsFavorite);
             else if (FilterTab == "Local") q = q.Where(p => !p.IsUnc);
             else if (FilterTab == "Unc") q = q.Where(p => p.IsUnc);
@@ -373,11 +380,14 @@ public partial class ProjectsViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            NotificationText = string.Format(Strings.Projects_SwitchingTo, group.Library.Name);
-            var res = await _launcherService.LoadLibraryAndLaunchAsync(group.Library);
-            NotificationText = res.Message;
-            _toasts.Result(res.Success, res.Message);
+            var all = _catalog.Projects.Where(project => project.LibraryId == group.Library.Id).ToList();
+            var projects = all.Where(project => !project.IsSharedLibrary).ToList();
+            if (projects.Count == 0) projects = all;
+            if (projects.Count == 0) return;
+            Views.Pages.ModulesPage.ShowFor(projects[0], projects);
+            await Task.CompletedTask;
         }
+        catch (Exception ex) { _toasts.Error(ex.Message); }
         finally
         {
             IsLoading = _catalog.IsScanning;
@@ -428,17 +438,12 @@ public partial class ProjectsViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            NotificationText = Strings.Launch_AllStarting;
-            _toasts.Info(Strings.Launch_AllStarting);
-            var res = await _launcherService.SwitchAndLaunchMultipleAsync(sel);
-            NotificationText = res.Message;
-            _toasts.Result(res.Success, res.Message);
-            if (res.Success)
-            {
-                BatchMode = false;
-                ClearSelection();
-            }
+            Views.Pages.ModulesPage.ShowFor(sel[0], sel);
+            await Task.CompletedTask;
+            BatchMode = false;
+            ClearSelection();
         }
+        catch (Exception ex) { _toasts.Error(ex.Message); }
         finally
         {
             IsLoading = _catalog.IsScanning;

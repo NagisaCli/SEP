@@ -15,20 +15,16 @@ namespace SEP.App.Services;
 /// Switches what E3D loads, the way e3d_launcher.py does it:
 ///  - mode "single":  the project's evars bat goes into the managed block of the local library's custom_evars.bat
 ///                    and projects_dir= in evars.bat / evars.init points at that local library;
-///  - mode "library": projects_dir= points at the library itself (a custom_evars.bat is generated there if missing).
+///  - mode "library": its registered projects and their dependencies go into the same local managed block.
 /// Every touched file is backed up first and restored if any step fails.
 /// </summary>
 public class E3dLauncherService : IE3dLauncherService
 {
-    // Same markers as the Python tool, so both manage one block.
-    private const string ManagedStart = ":: >>> SEP MANAGED PROJECTS (do not edit) >>>";
-    private const string ManagedEnd = ":: <<< SEP MANAGED PROJECTS <<<";
-    private static readonly Regex ManagedBlockRe = new(
-        @"(?ms)^[ \t]*" + Regex.Escape(ManagedStart) + @".*?" + Regex.Escape(ManagedEnd) + @"[ \t]*\r?\n?", RegexOptions.Compiled);
+    // Preserve the installed environment files while changing only their projects_dir assignment.
     private static readonly Regex ProjectsDirRe = new(@"(?im)^(\s*(?:set\s+)?projects_dir=)[^\r\n]*", RegexOptions.Compiled);
     // Characters cmd.exe would interpret inside a quoted "call" line: a folder name on a file server must never
     // be able to run a command on this PC through custom_evars.bat (% expands variables even inside quotes).
-    internal static readonly char[] DangerousBatChars = { '"', '\r', '\n', '\0', '&', '|', '<', '>', '^', '%' };
+    internal static readonly char[] DangerousBatChars = ProjectEnvironment.DangerousBatChars;
     private static readonly TimeSpan PathCheckTimeout = TimeSpan.FromSeconds(6);
 
     private readonly IProjectCatalog _catalog;
@@ -83,7 +79,7 @@ public class E3dLauncherService : IE3dLauncherService
     public Task<(bool Success, string Message)> SwitchAsync(ProjectItem project) => Task.Run(() => SwitchSingle(project));
 
     /// <summary>Mode "all" (e3d_launcher.write_mode): the managed block lists every project of "my projects".</summary>
-    private (bool, string) SwitchAll() => SwitchMultipleProjects(_catalog.MyProjects, isAllMine: true);
+    private (bool, string) SwitchAll() => SwitchMultipleProjects(_catalog.MyProjects.Where(p => !p.IsSharedLibrary).ToList(), isAllMine: true);
 
     private (bool, string) SwitchMultipleProjects(IReadOnlyList<ProjectItem> targetProjects, bool isAllMine, Action? recordMode = null)
     {
@@ -92,10 +88,27 @@ public class E3dLauncherService : IE3dLauncherService
         var backups = new Dictionary<string, byte[]?>();
         try
         {
+            var expanded = ProjectDependencyResolver.Resolve(_catalog.Data, targetProjects.Select(p => p.BatPath));
+            var byPath = _catalog.Projects.ToDictionary(p => p.BatPath, StringComparer.OrdinalIgnoreCase);
+            var loadProjects = expanded.Select(p => byPath.TryGetValue(p.BatPath, out var item) ? item
+                : throw new InvalidOperationException($"Project source is unavailable in the catalog: {p.BatPath}")).ToList();
+            var required = expanded.SelectMany(p => _catalog.Data.ProjectMeta.TryGetValue(p.Id, out var meta)
+                    ? meta.References : new List<ProjectReferenceRecord>())
+                .Where(r => !string.IsNullOrEmpty(r.BatPath)).Select(r => r.BatPath!).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var bats = new List<string>();
-            foreach (var p in targetProjects)
+            foreach (var p in loadProjects)
             {
                 if (p.BatPath.IndexOfAny(DangerousBatChars) >= 0) return (false, string.Format(Strings.Launch_UnsafePath, p.BatPath));
+                if (required.Contains(p.BatPath))
+                {
+                    if (!ExistsWithin(p.BatPath, PathCheckTimeout))
+                        throw new InvalidOperationException($"Required library {p.Code ?? p.Name} is offline or missing:\n{p.BatPath}");
+                    var library = _catalog.Libraries.FirstOrDefault(l => l.Id == p.LibraryId);
+                    var parsed = ProjectEvars.Parse(p.BatPath, library is { IsCollection: true } ? library.Path : null);
+                    if (parsed.Code == null || !parsed.Variables.TryGetValue(parsed.Code + "000", out var directory)
+                        || directory.Contains('%') || !ExistsWithin(Path.Combine(directory, parsed.Code.ToLowerInvariant() + "sys"), PathCheckTimeout))
+                        throw new InvalidOperationException($"Required library {p.Code ?? p.Name} has an unavailable system database. Check its source in References.");
+                }
                 // Never drop a project the user chose: each line in custom_evars.bat is guarded by 'if exist "%p%"'.
                 bats.Add(p.BatPath);
             }
@@ -109,7 +122,7 @@ public class E3dLauncherService : IE3dLauncherService
             var (evarsBat, evarsInit) = RequireEvars();
             Backup(backups, customEvars, evarsBat, evarsInit);
 
-            WriteManagedBlock(customEvars, bats);
+            WriteManagedBlock(customEvars, loadProjects);
             SetProjectsDir(evarsBat, localDir);
             SetProjectsDir(evarsInit, localDir);
 
@@ -131,6 +144,8 @@ public class E3dLauncherService : IE3dLauncherService
             }
 
             string msg = string.Format(Strings.Launch_AllLoaded, bats.Count);
+            if (loadProjects.Count > targetProjects.Count)
+                msg = $"Loaded {targetProjects.Count} project(s) and {loadProjects.Count - targetProjects.Count} referenced libraries.";
             if (slowOrOffline.Count > 0)
             {
                 msg += " " + string.Format(Strings.Launch_AllSkipped, string.Join(", ", slowOrOffline));
@@ -146,69 +161,16 @@ public class E3dLauncherService : IE3dLauncherService
 
     private (bool, string) SwitchSingle(ProjectItem project)
     {
-        var backups = new Dictionary<string, byte[]?>();
-        try
-        {
-            string bat = project.BatPath;
-            if (bat.IndexOfAny(DangerousBatChars) >= 0) return (false, string.Format(Strings.Launch_UnsafePath, bat));
-            if (!ExistsWithin(bat, PathCheckTimeout)) return (false, string.Format(Strings.Launch_ProjectFileUnreachable, bat));
-
-            string localDir = _catalog.LocalProjectsDir;
-            Directory.CreateDirectory(localDir);
-            string customEvars = CustomEvarsPath(localDir);
-
-            var (evarsBat, evarsInit) = RequireEvars();
-            Backup(backups, customEvars, evarsBat, evarsInit);
-
-            WriteManagedBlock(customEvars, new[] { bat });
-            SetProjectsDir(evarsBat, localDir);
-            SetProjectsDir(evarsInit, localDir);
-
-            _catalog.SetLastLaunched(project, "single");
-            return (true, string.Format(Strings.Launch_SwitchSuccess, project.Name));
-        }
-        catch (Exception ex)
-        {
-            Restore(backups);
-            return (false, string.Format(Strings.Launch_SwitchFailed, ex.Message));
-        }
+        if (!ExistsWithin(project.BatPath, PathCheckTimeout))
+            return (false, string.Format(Strings.Launch_ProjectFileUnreachable, project.BatPath));
+        return SwitchMultipleProjects(new[] { project }, false, () => _catalog.SetLastLaunched(project, "single"));
     }
 
     private (bool, string) SwitchLibrary(LibraryItem library)
     {
-        var backups = new Dictionary<string, byte[]?>();
-        try
-        {
-            string libDir = library.Path;
-            if (libDir.IndexOfAny(DangerousBatChars) >= 0) return (false, string.Format(Strings.Launch_UnsafePath, libDir));
-            if (!ExistsWithin(libDir, PathCheckTimeout) || !Directory.Exists(libDir))
-                return (false, string.Format(Strings.Launch_LibraryUnreachable, libDir));
-
-            // A library on a file server is shared by everybody: SEP never writes into it. Its projects go into this
-            // PC's managed block instead, which gives E3D the same project list without touching the server.
-            if (SepPaths.IsUnc(libDir))
-            {
-                var projects = _catalog.Projects.Where(p => p.LibraryId == library.Id).ToList();
-                if (projects.Count == 0) return (false, string.Format(Strings.Launch_LibraryUnreachable, libDir));
-                var (ok, msg) = SwitchMultipleProjects(projects, isAllMine: false, recordMode: () => _catalog.SetLastLaunchedLibrary(library));
-                return ok ? (true, string.Format(Strings.Launch_Library, library.Name)) : (false, msg);
-            }
-
-            var (evarsBat, evarsInit) = RequireEvars();
-            Backup(backups, evarsBat, evarsInit);
-
-            EnsureLibraryCustomEvars(libDir, _catalog.LocalProjectsDir);
-            SetProjectsDir(evarsBat, libDir);
-            SetProjectsDir(evarsInit, libDir);
-
-            _catalog.SetLastLaunchedLibrary(library);
-            return (true, string.Format(Strings.Launch_Library, library.Name));
-        }
-        catch (Exception ex)
-        {
-            Restore(backups);
-            return (false, string.Format(Strings.Launch_SwitchFailed, ex.Message));
-        }
+        var projects = _catalog.Projects.Where(p => p.LibraryId == library.Id).ToList();
+        if (projects.Count == 0) return (false, string.Format(Strings.Launch_LibraryUnreachable, library.Path));
+        return SwitchMultipleProjects(projects, false, () => _catalog.SetLastLaunchedLibrary(library));
     }
 
     public async Task<(bool Success, string Message)> LaunchE3dProcessAsync()
@@ -336,21 +298,17 @@ public class E3dLauncherService : IE3dLauncherService
         return Path.Combine(localDir, "custom_evars.bat");
     }
 
-    private static void WriteManagedBlock(string customEvarsPath, IEnumerable<string> projectBats)
+    private void WriteManagedBlock(string customEvarsPath, IEnumerable<ProjectItem> projects)
     {
-        var lines = new List<string> { ManagedStart };
-        foreach (var p in projectBats) lines.Add($"if exist \"{p}\" call \"{p}\"");
-        lines.Add(ManagedEnd);
-        string block = string.Join("\r\n", lines) + "\r\n";
-
         string text; Encoding enc;
         if (File.Exists(customEvarsPath)) (text, enc) = SepPaths.ReadTextSmart(customEvarsPath);
         else (text, enc) = (string.Empty, SepPaths.Gbk);
 
-        text = ManagedBlockRe.Replace(text, string.Empty);
-        text = text.Trim().Length > 0
-            ? text.TrimEnd('\r', '\n') + "\r\n\r\n" + block
-            : "@echo off\r\n\r\n" + block;
+        text = ProjectEnvironment.RewriteManagedBlock(text, projects.Select(project =>
+        {
+            var library = _catalog.Libraries.FirstOrDefault(l => l.Id == project.LibraryId);
+            return (project.BatPath, library is { IsCollection: true } ? library.Path : null);
+        }));
 
         File.WriteAllText(customEvarsPath, text, enc);
     }

@@ -10,6 +10,9 @@
          through PlacementTarget, which WPF points at the element the menu opens for. PlacementTarget.Tag carries
          the page's ProjectActions, PlacementTarget.DataContext the project. -->
     <ContextMenu x:Key="ProjectCardMenu">
+        <MenuItem Header="Referenced libraries" Icon="{ui:SymbolIcon Symbol=Link24}"
+                  Command="{Binding PlacementTarget.Tag.ReferencesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
         <MenuItem Header="{loc:Tr Projects_SwitchAndLaunch}" Icon="{ui:SymbolIcon Symbol=Rocket24}"
                   Command="{Binding PlacementTarget.Tag.LaunchCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                   CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
@@ -182,6 +185,9 @@
 
                         <!-- owner, then at most three tags and "+n" -->
                         <WrapPanel Grid.Row="2" Margin="0,6,0,0" Orientation="Horizontal" VerticalAlignment="Top">
+                            <ui:Button Content="{Binding ReferenceActionText}" Style="{StaticResource SepLinkButton}" Padding="0,2" Margin="0,0,10,2"
+                                       ToolTip="Manage referenced libraries" MaxWidth="260"
+                                       Command="{Binding Tag.ReferencesCommand, ElementName=CardHost}" CommandParameter="{Binding}" />
                             <StackPanel Orientation="Horizontal" Margin="0,2,10,2" VerticalAlignment="Center" Visibility="{Binding HasOwner, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <ui:SymbolIcon Symbol="Person12" FontSize="12" Foreground="{DynamicResource SepText3Brush}" Margin="0,0,4,0" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding Owner}" Style="{StaticResource SepCaption}" FontSize="11.5" MaxWidth="140" VerticalAlignment="Center" />

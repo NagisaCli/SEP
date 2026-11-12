@@ -25,6 +25,7 @@ public partial class PluginsViewModel : ObservableObject
     private readonly IProjectCatalog _catalog;
 
     private List<PluginInfo> _all = new();
+    private bool _legacyChecked;
 
     public ObservableCollection<PluginInfo> Items { get; } = new();
     public ObservableCollection<PluginConflict> Conflicts { get; } = new();
@@ -122,6 +123,12 @@ public partial class PluginsViewModel : ObservableObject
         SetStatus(Strings.Plugins_Scanning, false);
         try
         {
+            if (!_legacyChecked)
+            {
+                var adoption = await Task.Run(() => _plugins.AdoptLegacyConfigs());
+                if (!adoption.Changed) await _plugins.SyncE3dRibbonAsync();
+                _legacyChecked = true;
+            }
             PluginsDir = _plugins.PluginsDir;
             var expanded = new HashSet<string>(_all.Where(p => p.IsExpanded).Select(p => p.Name));
             _all = await _plugins.ScanAsync();

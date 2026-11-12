@@ -102,7 +102,7 @@ Details were written to sep_debug.log</value>
     <value>Launch E3D now</value>
   </data>
   <data name="Main_LaunchTooltip" xml:space="preserve">
-    <value>Switch to the active project and launch E3D</value>
+    <value>Choose a module, then select its project</value>
   </data>
   <data name="Nav_Projects" xml:space="preserve">
     <value>Project Workbench</value>
@@ -156,7 +156,7 @@ Details were written to sep_debug.log</value>
     <value>● Active project</value>
   </data>
   <data name="Projects_SwitchAndLaunch" xml:space="preserve">
-    <value>Switch &amp; launch</value>
+    <value>Open with...</value>
   </data>
   <data name="Projects_MoreTooltip" xml:space="preserve">
     <value>Decommission &amp; manage</value>
@@ -2520,7 +2520,7 @@ Save them anyway?</value>
     <value>Idle</value>
   </data>
   <data name="Main_LaunchShort" xml:space="preserve">
-    <value>Launch E3D</value>
+    <value>Modules</value>
   </data>
   <data name="Projects_ActiveShort" xml:space="preserve">
     <value>Active</value>

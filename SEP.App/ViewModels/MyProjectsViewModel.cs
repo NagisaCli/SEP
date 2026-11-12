@@ -58,7 +58,7 @@ public partial class MyProjectsViewModel : ObservableObject
 
     private void Rebuild()
     {
-        var wanted = _catalog.MyProjects.ToList();
+        var wanted = _catalog.MyProjects.Where(p => !p.IsSharedLibrary).ToList();
         CollectionSync.Sync(Items, wanted);
         Count = Items.Count;
         OfflineCount = Items.Count(p => p.IsCached);

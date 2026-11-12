@@ -1,0 +1,50 @@
+<ui:FluentWindow x:Class="SEP.App.Views.Dialogs.ProjectReferencesDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:svc="clr-namespace:SEP.App.Services"
+    Title="{Binding Title}" Width="760" Height="720" MinWidth="600" MinHeight="500"
+    WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True"
+    WindowBackdropType="{x:Static svc:ThemeService.Backdrop}"
+    Background="{DynamicResource SepPageBrush}" Foreground="{DynamicResource SepTextBrush}">
+    <Grid Margin="24,0,24,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <ui:TitleBar Title="{Binding Title}" ShowMinimize="False" ShowMaximize="False"/>
+        <StackPanel Grid.Row="1" Margin="0,14,0,16">
+            <TextBlock Text="Referenced libraries" Style="{StaticResource SepSheetTitle}"/>
+            <TextBlock Margin="0,6,0,0" Text="Selected libraries load automatically with this project. One library can be shared by several projects."
+                Style="{StaticResource SepCaption}" TextWrapping="Wrap" TextTrimming="None"/>
+        </StackPanel>
+        <Grid Grid.Row="2" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="Project role" Margin="0,0,12,0" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" DisplayMemberPath="Label"/>
+            <ui:Button Grid.Column="3" Content="Scan references" Command="{Binding ScanCommand}" Style="{StaticResource SepCapsuleSecondaryButton}"/>
+        </Grid>
+        <StackPanel Grid.Row="3" Margin="0,0,0,12">
+            <ui:TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Search by project code, name or source path"/>
+            <TextBlock Text="{Binding ScanMessage}" Margin="0,10,0,0" Style="{StaticResource SepCaption}" TextWrapping="Wrap" TextTrimming="None"/>
+        </StackPanel>
+        <Border Grid.Row="4" Background="{DynamicResource SepSurfaceBrush}" CornerRadius="12" Padding="12">
+            <ListBox ItemsSource="{Binding OptionsView}" Background="Transparent" BorderThickness="0"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0"/></Style></ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate><DataTemplate>
+                    <CheckBox IsChecked="{Binding IsSelected}" Padding="8,9" HorizontalContentAlignment="Stretch" ToolTip="{Binding Evidence}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Title}" Style="{StaticResource SepBodyStrong}" TextWrapping="Wrap" TextTrimming="None"/>
+                            <TextBlock Text="{Binding SourcePath}" Style="{StaticResource SepMono}" Margin="0,4,0,0" TextWrapping="Wrap" TextTrimming="None"/>
+                        </StackPanel>
+                    </CheckBox>
+                </DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <ui:Button Content="Cancel" IsCancel="True" Click="OnCancel" Style="{StaticResource SepCapsuleSecondaryButton}" Margin="0,0,8,0"/>
+            <ui:Button Content="Save references" IsDefault="True" IsEnabled="{Binding CanSave}" Click="OnSave" Style="{StaticResource SepCapsuleButton}"/>
+        </StackPanel>
+    </Grid>
+</ui:FluentWindow>

@@ -13,7 +13,6 @@ namespace SEP.App.ViewModels;
 public partial class MainWindowViewModel : ObservableObject
 {
     private readonly IProjectCatalog _catalog;
-    private readonly IE3dLauncherService _launcherService;
     private readonly SessionService _sessions;
     private readonly ToastService _toasts;
 
@@ -45,15 +44,15 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(LaunchActiveProjectCommand))]
     [NotifyCanExecuteChangedFor(nameof(LaunchAllMineCommand))]
     [NotifyCanExecuteChangedFor(nameof(LaunchE3dOnlyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProjectModuleCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
     private string _statusMessage = Strings.Common_Ready;
 
-    public MainWindowViewModel(IProjectCatalog catalog, IE3dLauncherService launcherService, SessionService sessions, ToastService toasts)
+    public MainWindowViewModel(IProjectCatalog catalog, SessionService sessions, ToastService toasts)
     {
         _catalog = catalog;
-        _launcherService = launcherService;
         _sessions = sessions;
         _toasts = toasts;
 
@@ -84,8 +83,8 @@ public partial class MainWindowViewModel : ObservableObject
     {
         string? version = _catalog.Paths.E3dVersion;
         E3dVersionLabel = string.IsNullOrWhiteSpace(version) ? Strings.Main_E3dVersionUnknown : version.Trim();
-        ProjectCount = _catalog.Projects.Count;
-        MyCount = _catalog.MyProjects.Count;
+        ProjectCount = _catalog.Projects.Count(p => !p.IsSharedLibrary);
+        MyCount = _catalog.MyProjects.Count(p => !p.IsSharedLibrary);
 
         string last = _catalog.Data.Settings.LastLaunched;
         string mode = _catalog.Data.Settings.LastMode ?? string.Empty;
@@ -99,7 +98,7 @@ public partial class MainWindowViewModel : ObservableObject
         ActiveProjectCode = mode == "all" ? Strings.Launch_AllName : last;
         ActiveProjectStatus = mode switch
         {
-            "all" => string.Format(Strings.My_CountFormat, _catalog.MyProjects.Count),
+            "all" => string.Format(Strings.My_CountFormat, _catalog.MyProjects.Count(p => !p.IsSharedLibrary)),
             "library" => Strings.Main_ModeLibrary,
             _ => Strings.Common_Ready,
         };
@@ -107,45 +106,22 @@ public partial class MainWindowViewModel : ObservableObject
 
     private bool NotBusy() => !IsBusy;
 
-    /// <summary>Title-bar button: re-applies the last environment and starts E3D.</summary>
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private void LaunchProjectModule()
+    {
+        try { Views.Pages.ModulesPage.ShowFor(_catalog.ActiveProject); }
+        catch (Exception ex) { _toasts.Error(ex.Message); }
+    }
+
+    /// <summary>Primary launcher always exposes project and module selection.</summary>
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task LaunchActiveProjectAsync()
     {
-        string last = _catalog.Data.Settings.LastLaunched;
-        if (string.IsNullOrEmpty(last))
-        {
-            StatusMessage = Strings.Main_SelectProjectFirst;
-            _toasts.Warning(Strings.Main_SelectProjectFirst);
-            return;
-        }
-
         IsBusy = true;
         try
         {
-            string mode = _catalog.Data.Settings.LastMode ?? string.Empty;
-            (bool Success, string Message) res;
-            if (mode == "all")
-            {
-                res = await _launcherService.LoadMyProjectsAndLaunchAsync();
-            }
-            else
-            {
-                var proj = _catalog.ActiveProject;
-                if (proj == null)
-                {
-                    // A whole library was loaded last time (possibly by the Python UI): the environment is already
-                    // set up, so just start E3D.
-                    var launch = await _launcherService.LaunchE3dProcessAsync();
-                    res = (launch.Success, $"[{last}] {launch.Message}");
-                }
-                else
-                {
-                    StatusMessage = string.Format(Strings.Main_SwitchingAndLaunching, proj.Name);
-                    res = await _launcherService.SwitchAndLaunchAsync(proj);
-                }
-            }
-            StatusMessage = res.Message;
-            _toasts.Result(res.Success, res.Message);
+            LaunchProjectModule();
+            await Task.CompletedTask;
         }
         finally
         {
@@ -159,11 +135,12 @@ public partial class MainWindowViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            StatusMessage = Strings.Launch_AllStarting;
-            var res = await _launcherService.LoadMyProjectsAndLaunchAsync();
-            StatusMessage = res.Message;
-            _toasts.Result(res.Success, res.Message);
+            var projects = _catalog.MyProjects.Where(project => !project.IsSharedLibrary).ToList();
+            if (projects.Count == 0) { _toasts.Warning(Strings.Launch_NoMyProjects); return; }
+            Views.Pages.ModulesPage.ShowFor(projects[0], projects);
+            await Task.CompletedTask;
         }
+        catch (Exception ex) { _toasts.Error(ex.Message); }
         finally
         {
             IsBusy = false;
@@ -176,7 +153,9 @@ public partial class MainWindowViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var res = await _launcherService.LaunchE3dProcessAsync();
+            var modules = (ModuleCatalog)App.Services.GetService(typeof(ModuleCatalog))!;
+            var launcher = (ModuleLaunchService)App.Services.GetService(typeof(ModuleLaunchService))!;
+            var res = await launcher.OpenModuleAsync(modules.Route("monitor"));
             StatusMessage = res.Message;
             _toasts.Result(res.Success, res.Message);
         }

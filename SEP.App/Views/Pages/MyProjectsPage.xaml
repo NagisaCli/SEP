@@ -265,6 +265,9 @@
                                                                         <controls:Badge Tone="Danger" Padding="7,1" Margin="0,1,8,1" Visibility="{Binding IsCached, Converter={StaticResource BoolToVisibilityConverter}}"
                                                                                         Content="{loc:Tr My_OfflineShort}" ToolTip="{loc:Tr My_OfflineTooltip}" />
                                                                     </WrapPanel>
+                                                                    <ui:Button Content="{Binding ReferenceActionText}" Style="{StaticResource SepLinkButton}" Padding="0,2" HorizontalAlignment="Left"
+                                                                        ToolTip="Manage referenced libraries"
+                                                                        Command="{Binding DataContext.Actions.ReferencesCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
                                                                     <!-- where it lives: library · evars path; then owner and tags -->
                                                                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                                                         <ui:SymbolIcon Symbol="Library16" FontSize="12" Foreground="{DynamicResource SepText3Brush}" Margin="0,0,5,0" VerticalAlignment="Center" />

@@ -1,0 +1,60 @@
+<Page x:Class="SEP.App.Views.Pages.ModulesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="Modules" Style="{StaticResource SepPage}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,30,32,32" MaxWidth="620" HorizontalAlignment="Left">
+            <TextBlock Text="Launch workspace" Style="{StaticResource SepPageTitle}" FontSize="28"/>
+            <TextBlock Text="Choose a module and a project to get started." Style="{StaticResource SepBody}" Margin="0,8,0,26"/>
+            <StackPanel>
+                <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                <TextBlock Text="Module" Style="{StaticResource SepBodyStrong}" Margin="0,0,0,8"/>
+                <ComboBox x:Name="ModuleBox" ItemsSource="{Binding Routes}" SelectedItem="{Binding SelectedRoute}" DisplayMemberPath="Display" MinWidth="400" MinHeight="42" MaxDropDownHeight="420" IsTextSearchEnabled="True" TextSearch.TextPath="Display"/>
+                <TextBlock Text="Project" Style="{StaticResource SepBodyStrong}" Margin="0,20,0,8"/>
+                <ComboBox x:Name="ProjectBox" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}" DisplayMemberPath="Display" MinHeight="42" MaxDropDownHeight="360" IsTextSearchEnabled="True" TextSearch.TextPath="Display"/>
+                <TextBlock Text="{Binding ReferenceSummary}" Style="{StaticResource SepCaption}" TextWrapping="Wrap" Margin="2,10,0,22"/>
+                <Expander Header="Sign-in and options" IsExpanded="False" Padding="0" Margin="0,0,0,20">
+                    <StackPanel Margin="2,12,2,4">
+                        <CheckBox Content="Sign in automatically" IsChecked="{Binding Automatic}" Margin="0,0,0,12"/>
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel><TextBlock Text="Username" Margin="0,0,0,6"/><TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                            <StackPanel Grid.Column="2"><TextBlock Text="Password" Margin="0,0,0,6"/><PasswordBox x:Name="PasswordInput" PasswordChanged="OnPasswordChanged"/></StackPanel>
+                        </Grid>
+                        <TextBlock Text="MDB" Margin="0,12,0,6"/>
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <ComboBox IsEditable="True" ItemsSource="{Binding Mdbs}" Text="{Binding Mdb, UpdateSourceTrigger=PropertyChanged}" ToolTip="Required for direct sign-in to data modules."/>
+                            <ui:Button Grid.Column="1" Content="Load MDBs" Command="{Binding LoadMdbsCommand}" Margin="10,0,0,0"/>
+                        </Grid>
+                        <CheckBox Content="Remember sign-in for this project and module" IsChecked="{Binding Remember}" Margin="0,12,0,10"/>
+                        <WrapPanel>
+                            <ui:Button Content="Save" Command="{Binding SaveProfileCommand}" Margin="0,0,8,8"/>
+                            <ui:Button Content="Forget" Command="{Binding ForgetProfileCommand}" Margin="0,0,8,8"/>
+                            <ui:Button Content="Use ADMIN account" Command="{Binding UseAdminCommand}" IsEnabled="{Binding CanUseAdmin}" Margin="0,0,0,8"/>
+                        </WrapPanel>
+                        <Separator Margin="0,8,0,16"/>
+                        <WrapPanel>
+                            <ui:Button Content="Module paths" Command="{Binding EditPathsCommand}" Margin="0,0,8,8"/>
+                            <ui:Button Content="Refresh variables" Command="{Binding RefreshVariablesCommand}" Margin="0,0,8,8"/>
+                            <ui:Button Content="Open without project" Command="{Binding OpenModuleCommand}" Margin="0,0,0,8"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <ui:Button Content="Launch" Appearance="Primary" Command="{Binding LaunchCommand}" MinWidth="132" MinHeight="42">
+                    <ui:Button.Style><Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}"><Style.Triggers>
+                        <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedProject}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedRoute}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+                    </Style.Triggers></Style></ui:Button.Style>
+                </ui:Button>
+                <TextBlock Grid.Column="1" Text="{Binding SignInSummary}" Style="{StaticResource SepCaption}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+            </Grid>
+            <TextBlock Text="{Binding StatusText}" Style="{StaticResource SepCaption}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+            <ui:Button Content="Cancel" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Margin="0,12,0,0">
+                <ui:Button.Style><Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></ui:Button.Style>
+            </ui:Button>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

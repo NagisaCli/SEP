@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SEP.App.Models;
+using SEP.App.Views.Dialogs;
 using SEP.App.Resources;
 
 namespace SEP.App.Services;
@@ -16,7 +17,6 @@ namespace SEP.App.Services;
 public partial class ProjectActions : ObservableObject
 {
     private readonly IProjectCatalog _catalog;
-    private readonly IE3dLauncherService _launcher;
     private readonly IE3dProjectService _projectService;
     private readonly IDialogService _dialogs;
     private readonly ToastService _toasts;
@@ -37,12 +37,11 @@ public partial class ProjectActions : ObservableObject
     /// <summary>Raised when a page should open (e.g. the Users page for a project).</summary>
     public event Action<Type, object?>? NavigateRequested;
 
-    public ProjectActions(IProjectCatalog catalog, IE3dLauncherService launcher, IE3dProjectService projectService, IDialogService dialogs, ToastService toasts,
+    public ProjectActions(IProjectCatalog catalog, IE3dProjectService projectService, IDialogService dialogs, ToastService toasts,
         ProjectUsageService usage)
     {
         _usage = usage;
         _catalog = catalog;
-        _launcher = launcher;
         _projectService = projectService;
         _dialogs = dialogs;
         _toasts = toasts;
@@ -57,24 +56,17 @@ public partial class ProjectActions : ObservableObject
         IsLaunching = true;
         try
         {
-            _toasts.Info(string.Format(Strings.Projects_SwitchingTo, item.Name));
-            var res = await _launcher.SwitchAndLaunchAsync(item);
-            _toasts.Result(res.Success, res.Message);
+            Views.Pages.ModulesPage.ShowFor(item);
+            await Task.CompletedTask;
         }
+        catch (Exception ex) { _toasts.Error(ex.Message); }
         finally { IsLaunching = false; }
     }
 
     [RelayCommand(CanExecute = nameof(CanLaunch))]
     public async Task LaunchAllMineAsync()
     {
-        IsLaunching = true;
-        try
-        {
-            _toasts.Info(Strings.Launch_AllStarting);
-            var res = await _launcher.LoadMyProjectsAndLaunchAsync();
-            _toasts.Result(res.Success, res.Message);
-        }
-        finally { IsLaunching = false; }
+        await LaunchGroupAsync(_catalog.MyProjects.Where(project => !project.IsSharedLibrary));
     }
 
     [RelayCommand(CanExecute = nameof(CanLaunch))]
@@ -86,10 +78,10 @@ public partial class ProjectActions : ObservableObject
         IsLaunching = true;
         try
         {
-            _toasts.Info(Strings.Launch_AllStarting);
-            var res = await _launcher.SwitchAndLaunchMultipleAsync(list);
-            _toasts.Result(res.Success, res.Message);
+            Views.Pages.ModulesPage.ShowFor(list[0], list);
+            await Task.CompletedTask;
         }
+        catch (Exception ex) { _toasts.Error(ex.Message); }
         finally { IsLaunching = false; }
     }
 
@@ -103,6 +95,14 @@ public partial class ProjectActions : ObservableObject
 
     [RelayCommand]
     public Task EditAsync(ProjectItem? item) => item == null ? Task.CompletedTask : _dialogs.EditProjectAsync(item);
+
+    [RelayCommand]
+    public void References(ProjectItem? item)
+    {
+        if (item == null) return;
+        var discovery = (ProjectDependencyDiscovery)App.Services.GetService(typeof(ProjectDependencyDiscovery))!;
+        new ProjectReferencesDialog(_catalog, discovery, item) { Owner = System.Windows.Application.Current.MainWindow }.ShowDialog();
+    }
 
     [RelayCommand]
     public void OpenFolder(ProjectItem? item)

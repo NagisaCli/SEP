@@ -197,6 +197,9 @@ public sealed class ProjectCatalog : IProjectCatalog, IDisposable
     private void ApplyMeta(ProjectItem item, Dictionary<string, CategoryInfo> categories)
     {
         Data.ProjectMeta.TryGetValue(item.Id, out var meta);
+        item.Role = meta?.Role is "project" or "library" ? meta.Role : "auto";
+        item.DetectedRole = meta?.DetectedRole;
+        item.References = meta?.References?.Select(r => r.Copy()).ToList() ?? new List<ProjectReferenceRecord>();
         item.DisplayName = meta?.Name;
         item.Owner = meta?.Owner;
         // Tags is a list, so a fresh copy always counts as a change and every card re-templated its chips on every
@@ -695,6 +698,10 @@ public sealed class ProjectCatalog : IProjectCatalog, IDisposable
             Data.ProjectMeta[project.Id] = meta;
         }
         if (update.DisplayName != null) meta.Name = Truncate(Squash(update.DisplayName), 60);
+        if (update.Role != null) meta.Role = update.Role is "project" or "library" ? update.Role : "auto";
+        if (update.DetectedRole != null) meta.DetectedRole = update.DetectedRole;
+        if (update.References != null) meta.References = update.References.Select(r => r.Copy()).ToList();
+        if (update.ReferencesScannedAt != null) meta.ReferencesScannedAt = update.ReferencesScannedAt;
         if (update.CategoryId != null) meta.CategoryId = _categories.Any(c => c.Id == update.CategoryId) ? update.CategoryId : string.Empty;
         if (update.Tags != null) meta.Tags = NormalizeTags(update.Tags);
         if (update.Description != null) meta.Description = Truncate(update.Description.Trim(), 2000);

@@ -8,6 +8,10 @@ namespace SEP.App.Services;
 /// <summary>Fields of a project's metadata to change; null members are left untouched.</summary>
 public sealed class ProjectMetaUpdate
 {
+    public string? Role { get; init; }
+    public string? DetectedRole { get; init; }
+    public IReadOnlyList<ProjectReferenceRecord>? References { get; init; }
+    public string? ReferencesScannedAt { get; init; }
     public string? DisplayName { get; init; }
     /// <summary>Category id, or "" to clear.</summary>
     public string? CategoryId { get; init; }

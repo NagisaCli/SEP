@@ -33,7 +33,7 @@ public partial class MainWindow : FluentWindow
 
         _viewModel = App.Services.GetRequiredService<MainWindowViewModel>();
         DataContext = _viewModel;
-        _navItems = new[] { NavOverview, NavProjects, NavMyProjects, NavPlugins, NavUsers, NavTools, NavSettings };
+        _navItems = new[] { NavOverview, NavProjects, NavMyProjects, NavModules, NavPlugins, NavUsers, NavTools, NavSettings };
 
         App.Services.GetRequiredService<ToastService>().Attach(SnackbarHost);
         App.Services.GetRequiredService<ProjectActions>().NavigateRequested += (page, _) => Dispatcher.BeginInvoke(() => Navigate(page));
@@ -165,6 +165,7 @@ public partial class MainWindow : FluentWindow
             switch (arg["--page=".Length..].Trim().ToLowerInvariant())
             {
                 case "projects": return typeof(ProjectsPage);
+                case "modules": return typeof(ModulesPage);
                 case "mine": case "my": return typeof(MyProjectsPage);
                 case "plugins": return typeof(PluginsPage);
                 case "users": return typeof(UserAdminPage);
