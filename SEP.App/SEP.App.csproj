@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the add-in source checks call SelectAssemblies and SyncDesignAddins directly -->
+    <InternalsVisibleTo Include="SEP.AddinSources.Checks" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="SEP.ico" />
   </ItemGroup>
 

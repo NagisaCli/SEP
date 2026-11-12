@@ -320,24 +320,127 @@ public sealed partial class PluginService
         return null;
     }
 
-    /// <summary>
-    /// A DLL inside a plug-in's source tree (obj\ intermediates, or anything under src\ / source\): an older or
-    /// half-built copy that must not be imported into E3D. Add-ins are not filtered here, so the add-in SEP
-    /// already deploys keeps coming from the same place.
-    /// </summary>
-    public static bool IsSourceBuildOutput(string dllPath, string pluginRoot) =>
-        RelativeDirs(dllPath, pluginRoot).Any(d => d.Equals("obj", StringComparison.OrdinalIgnoreCase) ||
-                                                   d.Equals("src", StringComparison.OrdinalIgnoreCase) ||
-                                                   d.Equals("source", StringComparison.OrdinalIgnoreCase));
+    private static IEnumerable<string> RelativeDirs(string path, string root) => AddinSourcePolicy.RelativeDirs(path, root);
 
-    private static IEnumerable<string> RelativeDirs(string path, string root)
+    private static bool IsFrameworkAssemblyName(string asm) =>
+        asm.StartsWith("System.", StringComparison.OrdinalIgnoreCase) ||
+        asm.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ||
+        asm.StartsWith("mscorlib", StringComparison.OrdinalIgnoreCase) ||
+        asm.StartsWith("WindowsBase", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The add-ins and imports a plug-in's DLLs yield, and how many DLLs were left out and why.</summary>
+    internal sealed record DllSelection(List<PluginAssembly> Addins, List<PluginSymbol> Symbols, int Skipped, List<string> Diagnostics);
+
+    /// <summary>Where add-in source decisions are logged (sep_debug.log; tests capture it).</summary>
+    internal static Action<string> AddinLog = App.Log;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> LastAddinChoice = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Chooses, per assembly name, the one copy of a plug-in's DLLs that is registered as an add-in or imported
+    /// (AddinSourcePolicy): never from obj\, artifacts\ or a test project; bin\ first, then the highest
+    /// AssemblyVersion. A source-tree copy (src\, source\) is used only for an add-in that has no other copy, and
+    /// never imported. An add-in whose file name is not its assembly name is a renamed copy and is never registered.
+    /// Every add-in chosen from several copies, or from the source tree, is reported in the diagnostics and logged.
+    /// </summary>
+    internal static DllSelection SelectAssemblies(string pluginName, IEnumerable<string> dllFiles, string pluginRoot, string? versionDir, string? installDir)
     {
-        string rel;
-        try { rel = Path.GetRelativePath(root, Path.GetDirectoryName(path) ?? root); }
-        catch { yield break; }
-        if (rel == "." || rel.StartsWith("..", StringComparison.Ordinal)) yield break;
-        foreach (string part in rel.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
-            yield return part;
+        var addins = new List<PluginAssembly>();
+        var symbols = new List<PluginSymbol>();
+        var diagnostics = new List<string>();
+        int skipped = 0;
+        var usable = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var excluded = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string file in dllFiles)
+        {
+            string asm = Path.GetFileNameWithoutExtension(file);
+            if (IsFrameworkAssemblyName(asm)) continue;
+            string? reason = E3dUnloadableReason(file, pluginRoot) ?? AddinSourcePolicy.ExclusionReason(file, pluginRoot);
+            if (reason != null)
+            {
+                skipped++;
+                Bucket(excluded, asm).Add($"{AddinSourcePolicy.Relative(file, pluginRoot)} ({reason})");
+                continue;
+            }
+            Bucket(usable, asm).Add(file);
+        }
+
+        foreach (var (asm, files) in usable.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var ranked = AddinSourcePolicy.Rank(files, pluginRoot, versionDir);
+            var passedOver = new List<string>();
+            DllCandidate? chosen = null;
+            PluginAssembly? chosenAssembly = null;
+            int index = 0;
+            for (; index < ranked.Count; index++)
+            {
+                var c = ranked[index];
+                var pa = ClassifyAssembly(c.Path, installDir);
+                if (pa.IsAddin)
+                {
+                    string? identity = AddinSourcePolicy.AssemblyIdentityName(c.Path);
+                    if (identity != null && !identity.Equals(asm, StringComparison.OrdinalIgnoreCase))
+                    {
+                        skipped++;
+                        passedOver.Add($"{AddinSourcePolicy.Describe(c)}, a renamed copy of {identity}");
+                        continue;
+                    }
+                }
+                else if (c.Kind == DllSourceKind.SourceTree)
+                {
+                    skipped++;   // never imported from a source tree
+                    continue;
+                }
+                chosen = c;
+                chosenAssembly = pa;
+                break;
+            }
+            if (chosen == null || chosenAssembly == null)
+            {
+                if (passedOver.Count > 0) diagnostics.Add($"{asm}.dll not registered as an add-in: {string.Join("; ", passedOver)}.");
+                continue;
+            }
+
+            string fname = Path.GetFileName(chosen.Path);
+            if (!chosenAssembly.IsAddin)
+            {
+                symbols.Add(new PluginSymbol("assembly", asm, fname, chosen.Path, $"import '{asm}'"));
+                continue;
+            }
+
+            addins.Add(chosenAssembly);
+            symbols.Add(new PluginSymbol("addin", asm, fname, chosen.Path, $"-- Addin: {asm}"));
+
+            var ignored = new List<string>(passedOver);
+            foreach (var c in ranked.Skip(index + 1))
+            {
+                string why = c.Kind != chosen.Kind ? "lower-priority location"
+                    : (c.Version ?? new Version(0, 0)) < (chosen.Version ?? new Version(0, 0)) ? "older version" : "duplicate";
+                ignored.Add($"{AddinSourcePolicy.Describe(c)}, {why}");
+            }
+            var never = excluded.TryGetValue(asm, out var list) ? list.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList() : new List<string>();
+            if (ignored.Count == 0 && never.Count == 0 && chosen.Kind != DllSourceKind.SourceTree) continue;
+
+            string head = $"Add-in {asm}: using {AddinSourcePolicy.Describe(chosen)}"
+                + (chosen.Kind == DllSourceKind.SourceTree ? " from the source tree, as the plug-in has no deployed copy in bin\\" : string.Empty);
+            string alternates = ignored.Count > 0 ? "; ignored " + string.Join("; ", ignored) : string.Empty;
+            // the panel shows a count of the never-used copies; the log names each one
+            diagnostics.Add(head + alternates + (never.Count > 0 ? $"; {never.Count} copy(ies) under obj\\, artifacts\\ or test folders never used" : string.Empty) + ".");
+            string logged = head + alternates + (never.Count > 0 ? "; never used " + string.Join("; ", never) : string.Empty) + ".";
+            string key = pluginName + "|" + asm;
+            if (!LastAddinChoice.TryGetValue(key, out var last) || last != logged)
+            {
+                LastAddinChoice[key] = logged;
+                AddinLog($"[{pluginName}] {logged}");
+            }
+        }
+        return new DllSelection(addins, symbols, skipped, diagnostics);
+
+        static List<string> Bucket(Dictionary<string, List<string>> map, string key)
+        {
+            if (!map.TryGetValue(key, out var list)) map[key] = list = new List<string>();
+            return list;
+        }
     }
 
     private static readonly object DesignAddinsGate = new();
@@ -571,6 +674,7 @@ public sealed partial class PluginService
         var forms = new List<PluginSymbol>(); var objects = new List<PluginSymbol>(); var functions = new List<PluginSymbol>();
         var macros = new List<PluginSymbol>(); var assemblies = new List<PluginSymbol>(); var uics = new List<PluginSymbol>();
         var addins = new List<PluginAssembly>();
+        var dllFiles = new List<string>();
         int unloadableDlls = 0;
 
         foreach (var file in EnumerateFiles(folderToInspect, excludedDirs))
@@ -610,39 +714,8 @@ public sealed partial class PluginService
                         macros.Add(new PluginSymbol("macro", Path.GetFileNameWithoutExtension(fname), fname, file, $"$m {file}"));
                         break;
                     case ".dll":
-                    {
-                        string asm = Path.GetFileNameWithoutExtension(fname);
-                        bool framework = asm.StartsWith("System.", StringComparison.OrdinalIgnoreCase) ||
-                                         asm.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ||
-                                         asm.StartsWith("mscorlib", StringComparison.OrdinalIgnoreCase) ||
-                                         asm.StartsWith("WindowsBase", StringComparison.OrdinalIgnoreCase);
-                        if (!framework && E3dUnloadableReason(file, folderToInspect) != null)
-                        {
-                            unloadableDlls++;
-                        }
-                        else if (!framework)
-                        {
-                            if (!assemblies.Any(a => a.Name.Equals(asm, StringComparison.OrdinalIgnoreCase)))
-                            {
-                                var pa = ClassifyAssembly(file, inst);
-                                if (pa.IsAddin)
-                                {
-                                    addins.Add(pa);
-                                    assemblies.Add(new PluginSymbol("addin", asm, fname, file, $"-- Addin: {asm}"));
-                                }
-                                else if (IsSourceBuildOutput(file, folderToInspect))
-                                {
-                                    // never imported from a source tree; a copy in bin\ or the plug-in root still is
-                                    unloadableDlls++;
-                                }
-                                else
-                                {
-                                    assemblies.Add(new PluginSymbol("assembly", asm, fname, file, $"import '{asm}'"));
-                                }
-                            }
-                        }
+                        dllFiles.Add(file);   // the copy to use is chosen once all are known (SelectAssemblies)
                         break;
-                    }
                     case ".uic":
                         uics.Add(new PluginSymbol("uic", Path.GetFileNameWithoutExtension(fname), fname, file, null));
                         break;
@@ -653,8 +726,13 @@ public sealed partial class PluginService
             }
             catch { }
         }
+        var dlls = SelectAssemblies(name, dllFiles, folderToInspect, versionDir, inst);
+        addins.AddRange(dlls.Addins);
+        assemblies.AddRange(dlls.Symbols);
+        unloadableDlls += dlls.Skipped;
+        diagnostics.AddRange(dlls.Diagnostics);
         if (unloadableDlls > 0)
-            diagnostics.Add($"{unloadableDlls} DLL(s) not imported: test projects, source build output (obj, src) or builds for .NET Core/.NET 5+, which E3D (.NET Framework) cannot load.");
+            diagnostics.Add($"{unloadableDlls} DLL(s) not imported: test projects, source build output (obj, src), artifacts or builds for .NET Core/.NET 5+, which E3D (.NET Framework) cannot load.");
 
         string status = "none";
         int indexCount = 0;
@@ -2011,7 +2089,13 @@ public sealed partial class PluginService
     /// directly to the active E3D installation root, cleanly withdrawing them when disabled.
     /// ZERO HARDCODING: works for any third-party Add-in (e.g. TrueColor, etc.).
     /// </summary>
-    private static void SyncDesignAddins(string installDir, IReadOnlyList<PluginInfo> allPlugins)
+    private static bool SamePath(string a, string b)
+    {
+        try { return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
+        catch { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+    }
+
+    internal static void SyncDesignAddins(string installDir, IReadOnlyList<PluginInfo> allPlugins)
     {
         if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir)) return;
         string xmlPath = Path.Combine(installDir, "DesignAddins.xml");
@@ -2070,9 +2154,17 @@ public sealed partial class PluginService
                 string targetPdb = Path.Combine(installDir, addinName + ".pdb");
                 bool needsDeploy = false;
 
+                var tracked = stillDeployed.FirstOrDefault(d => d.AddinName.Equals(addinName, StringComparison.OrdinalIgnoreCase));
                 if (!File.Exists(targetDll))
                 {
                     needsDeploy = true;
+                }
+                else if (tracked != null && !SamePath(tracked.SourceDll, asm.FullPath))
+                {
+                    // deployed from another copy (e.g. src\obj\Release before the source rules): relink from the chosen
+                    // one even when size and time happen to match, so the recorded source is always the allowed one
+                    needsDeploy = true;
+                    AddinLog($"Add-in {addinName}: relinking {targetDll} from {asm.FullPath} (was {tracked.SourceDll}).");
                 }
                 else
                 {
