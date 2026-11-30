@@ -41,6 +41,7 @@
             <converters:OverflowCountConverter x:Key="OverflowCountConverter" />
             <converters:EqualsConverter x:Key="EqualsConverter" />
             <converters:SquircleRadiusConverter x:Key="SquircleRadiusConverter" />
+            <converters:ModuleGlyphConverter x:Key="ModuleGlyphConverter" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

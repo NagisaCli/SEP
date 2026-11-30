@@ -157,6 +157,7 @@ public partial class App : Application
             services.AddSingleton<E3dToolsService>();
             services.AddSingleton<PluginService>();
             services.AddSingleton<PluginDiscoveryService>();
+            services.AddSingleton<LicenseService>();
             services.AddSingleton<ToastService>();
             services.AddSingleton<ProjectActions>();
             services.AddSingleton<ProjectDependencyDiscovery>();
@@ -169,6 +170,7 @@ public partial class App : Application
             services.AddSingleton<PluginsViewModel>();
             services.AddSingleton<ToolsViewModel>();
             services.AddSingleton<UserAdminViewModel>();
+            services.AddSingleton<LicensesViewModel>();
             services.AddSingleton<SettingsViewModel>();
             services.AddTransient<CreateProjectDialogViewModel>();
 
@@ -178,6 +180,7 @@ public partial class App : Application
             services.AddSingleton<MyProjectsPage>();
             services.AddSingleton<PluginsPage>();
             services.AddSingleton<UserAdminPage>();
+            services.AddSingleton<LicensesPage>();
             services.AddSingleton<ToolsPage>();
             services.AddSingleton<SettingsPage>();
 

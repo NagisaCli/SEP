@@ -9,7 +9,7 @@
     <AssemblyName>SEP</AssemblyName>
     <RootNamespace>SEP.App</RootNamespace>
     <ApplicationIcon>SEP.ico</ApplicationIcon>
-    <Version>3.2.2</Version>
+    <Version>3.3.0</Version>
     <Product>SEP - AVEVA E3D Project Manager</Product>
     <Company>SEP</Company>
     <Copyright>SEP</Copyright>
@@ -66,6 +66,23 @@
       <EmbeddedResource Include="$(PluginPanelDll)" LogicalName="SEP.PluginPanel.dll" Condition="Exists('$(PluginPanelDll)')" />
       <!-- the ribbon's own icons (scripts\Build-RibbonIcons.ps1), deployed next to the add-in -->
       <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\SEP.PluginPanel\Assets\SEPIcons.resources" LogicalName="SEPIcons.resources" Condition="Exists('$(MSBuildThisFileDirectory)..\SEP.PluginPanel\Assets\SEPIcons.resources')" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    32-bit Sentinel RMS / AVEVA ALS license probe (..\SEP.LicenseProbe, net48/x86) travels inside SEP.exe along with
+    lsapiw32.dll so 64-bit SEP can query license servers live with zero external dependencies.
+  -->
+  <PropertyGroup>
+    <LicenseProbeProject>$(MSBuildThisFileDirectory)..\SEP.LicenseProbe\SEP.LicenseProbe.csproj</LicenseProbeProject>
+    <LicenseProbeExe>$(MSBuildThisFileDirectory)..\SEP.LicenseProbe\bin\Release\net48\SEP.LicenseProbe.exe</LicenseProbeExe>
+    <LicenseProbeDll>$(MSBuildThisFileDirectory)..\SEP.LicenseProbe\bin\Release\net48\lsapiw32.dll</LicenseProbeDll>
+  </PropertyGroup>
+  <Target Name="BuildLicenseProbe" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true' And Exists('$(LicenseProbeProject)')">
+    <Exec Command="dotnet build &quot;$(LicenseProbeProject)&quot; -c Release -nologo -v q" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(LicenseProbeExe)" LogicalName="SEP.LicenseProbe.exe" Condition="Exists('$(LicenseProbeExe)')" />
+      <EmbeddedResource Include="$(LicenseProbeDll)" LogicalName="lsapiw32.dll" Condition="Exists('$(LicenseProbeDll)')" />
     </ItemGroup>
   </Target>
 

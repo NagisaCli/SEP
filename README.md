@@ -4,6 +4,15 @@ Native Windows client (.NET 10, WPF, Fluent design) for managing AVEVA Everythin
 
 SEP — AVEVA E3D 工程管理系统：扫描项目库、维护工程信息、一键切换并唤起 E3D、管理工程用户与团队、插件与环境诊断。
 
+## What's new in 3.3
+
+Motion instead of text boxes. Counts roll to their new values; seat and board usage show as animated ring gauges
+(orange from 75 %, red when full); live states (E3D running, licence server answering, users checked out, a launch in
+progress) are breathing dots; the launch page shows *Module → Project → Launch* as a step strip whose ticks spring in,
+gives every module its own glyph tile and every project its monogram, and runs a light sweep along the launch bar
+while SEP works. Widget rows enter one after the other and charts grow in. All of it follows Windows' *Animation
+effects* setting, and nothing loops once its state ends. See [docs/DESIGN.md](docs/DESIGN.md#motion).
+
 ## Layout
 
 | Path | What it is |
@@ -55,8 +64,11 @@ Hand out `dist\SEP-<version>-setup.zip` (or the `dist` folder). On the target PC
 - **Open module** starts the original AVEVA initializer directly without project or account arguments.
 - Startup and module selection do not scan plugins or probe project databases. Selected project scripts have
   a four-second read limit, support cancellation and are cached within the SEP session; **Refresh variables** rereads them.
-- Project variables and referenced libraries are resolved once into a private startup snapshot. Each product
-  retains its own initialization and application paths. Installed initialization files are not rewritten by this launch path.
+- Project variables and referenced libraries are resolved once and replace the project block in the local
+  `custom_evars.bat` (or existing `custom_evar.bat`). User settings and the plugin block are preserved; the previous
+  file is backed up as `.sep-launch.bak`. A matching session copy is read through the product's CUSTOM hook,
+  so later launches cannot change a running session's module-switch configuration. Each product retains its
+  own application paths. Installed initialization files are not rewritten by this launch path.
 - **Sign in automatically** supplies the selected project, username, password and MDB to the native AVEVA
   startup parser. **Remember sign-in** encrypts the password for this Windows user and exact project/module.
   Invalid credentials, licenses or MDB permissions can still require native interaction.

@@ -18,6 +18,9 @@ Everything lives in `SEP.App/Themes/` and `SEP.App/Controls/`:
 | `Controls/SegmentedPanel.cs` | Segmented control: grey track and a raised thumb that slides to the checked segment. |
 | `Controls/CardGridPanel.cs` | Responsive equal-width card grid. |
 | `Behaviors/SpringEase.cs`, `Behaviors/ToggleMotion.cs` | The spring curve every motion uses; switch motion that plays only on real toggles. |
+| `Behaviors/Motion.cs` | The reduced-motion switch (`Motion.IsReduced`) and the calm count ease every new animation uses. |
+| `Behaviors/CountUp.cs`, `Behaviors/Reveal.cs`, `Behaviors/BarGrow.cs` | Rolling numbers, staggered / pop entrances, bars that grow from the left. |
+| `Controls/RingGauge.cs`, `Controls/PulseDot.cs`, `Controls/ActivitySweep.cs` | Animated ring gauge, breathing live dot, working sweep along an edge. |
 
 ## Rules that keep it working
 
@@ -35,11 +38,19 @@ Everything lives in `SEP.App/Themes/` and `SEP.App/Controls/`:
    off ClearType for the text inside it.
 5. **Brush changes are trigger setters, not storyboards** (a storyboard cannot target a theme brush). Storyboards
    animate transforms and opacity only.
-6. **Nothing animates while idle.** No `RepeatBehavior="Forever"` except the scan skeleton, which stops when the scan
-   ends.
+6. **Nothing loops without a reason on screen.** A loop runs only while the state it shows holds and its element is
+   visible: the scan skeleton while a library scans, a `PulseDot` while its live state is true (E3D running, licence
+   server answering, users checked out, a probe or launch in progress), an `ActivitySweep` while work runs. Each one stops
+   when hidden or unloaded. (User directive 2026-11-30: "use more animations and visual effects instead of text boxes";
+   this replaces the earlier "nothing animates while idle".)
 7. **The backdrop is set only by `WindowBackdropType="{x:Static sepsvc:ThemeService.Backdrop}"`** in each window's
    XAML, never on a loaded window. Where `ThemeService.MicaSupported` is false (Windows 10, Remote Desktop,
    `SEP_NO_MICA=1`), surfaces that would show Mica fall back to `SepWindowBrush`.
+8. **Respect reduced motion.** New motion checks `Motion.IsReduced` (Windows "Animation effects" off, or software
+   rendering) and then jumps to its end state and never loops.
+9. **Show a quantity, not only its words.** A share or a load (seats in use, boards active) gets a `RingGauge` or a
+   bar beside its number; a count rolls with `CountUp`; a live state is a `PulseDot` instead of a sentence; a sequence
+   of steps is a step strip instead of an instruction line. The words stay (as a label or tooltip) for accessibility.
 
 ## Colour
 
@@ -256,6 +267,17 @@ opacity only.
 * Hover: cards and widget tiles rise 2 px with a stronger shadow, and rows get a wash.
 * Card entrance: fade with an 8 px spring settle, on the first fill of a list only (`CardEntrance`).
 * Toasts slide up on the spring. The scan skeleton pulses only while a library scans with nothing to show yet.
+* Numbers: `beh:CountUp.Text` rolls every whole number in a value to its new value (720 ms, quintic ease-out, no
+  overshoot). "12 / 20" rolls both numbers; a value whose wording changes rolls up from zero.
+* Gauges: `controls:RingGauge` sweeps its arc on the spring (1.1 s on first show, 0.7 s on change). With `MemoryKey`
+  a gauge re-created by a list refresh starts where the last one stopped, so a live refresh moves only what changed.
+  Ring colour follows the usage level: tone below 75 %, warning from 75 %, danger when full, grey track when idle.
+* Live dots: `controls:PulseDot` lays out as a plain dot; two rings ripple out of it (1.8 s cycle) while `IsPulsing`.
+* Work in progress: `controls:ActivitySweep` runs a soft systemBlue band along a card edge (1.4 s), fading in and out.
+* Entrances: `beh:Reveal.Stagger` fades and settles the children of a small panel 45 ms apart; `beh:Reveal.Pop` grows
+  one element from 70 % on the spring. Both play once per element. `beh:BarGrow` grows a bar fill from its left end.
+* Step strips (launch page): each step's disc turns blue and its tick springs in (BackEase) when the step is done, and
+  the link to the next step fills from the left.
 
 ## Checklist for a new screen
 

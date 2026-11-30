@@ -67,9 +67,9 @@ internal static class DialogRendering
                 vm.SetProject(catalog.Projects.First(), catalog.Projects);
                 vm.SelectedRoute = vm.Routes.First(route => route.Module.Id == "design");
                 if (vm.Projects.Count != catalog.Projects.Count) throw new InvalidOperationException("Inline project-set selection is incomplete.");
-                });
+                }, settle: true);
                 var compact = new ModulesPage();
-                Render(new Window { Width = 800, Height = 650, Content = compact }, Path.Combine(output, "modules-page-compact.png"));
+                Render(new Window { Width = 800, Height = 650, Content = compact }, Path.Combine(output, "modules-page-compact.png"), settle: true);
                 app.Shutdown();
             }
             catch (Exception ex) { failure = ex; }
@@ -79,12 +79,21 @@ internal static class DialogRendering
         thread.Join();
         if (failure != null) throw new InvalidOperationException("Dialog render check failed.", failure);
     }
-    private static void Render(Window window, string path, Action? check = null)
+    private static void Render(Window window, string path, Action? check = null, bool settle = false)
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Left = -30000; window.Top = -30000;
         window.Show(); window.UpdateLayout();
         check?.Invoke(); window.UpdateLayout();
+        if (settle)
+        {
+            // let entrance motion (step ticks, staggered reveals) finish so the picture shows the resting state
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+            timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
         int width = (int)Math.Ceiling(window.ActualWidth), height = (int)Math.Ceiling(window.ActualHeight);
         if (width < 600 || height < 400) throw new InvalidOperationException("Dialog layout is incomplete.");
         var drawing = new DrawingVisual();

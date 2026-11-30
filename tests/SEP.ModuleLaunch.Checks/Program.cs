@@ -127,23 +127,43 @@ const string syntheticPassword = "Synthetic secret with spaces & quotes \" (not 
 var signIn = new LaunchSignIn { User = "SYNTHETIC", Password = syntheticPassword, Mdb = "ALL", Automatic = true };
 True(!signIn.ToString().Contains(syntheticPassword), "sign-in ToString is redacted");
 var nativeCases = new List<object>();
+string sharedCustom = Path.Combine(library, "custom_evars.bat");
+string userCustom = "rem User settings\r\nset KEEP_THIS=yes\r\nset CUSTOM_ROOT=%projects_dir%\r\n" + PluginService.BlockStart
+    + "\r\nset PMLNET=C:\\Plugins;%PMLNET%\r\n" + PluginService.BlockEnd + "\r\n";
+File.WriteAllText(sharedCustom, userCustom + ProjectEnvironment.BuildManagedBlock(new[] { ("C:\\OLD\\evarsOLD.bat", (string?)"C:\\OLD") }));
 foreach (var route in modules.Routes())
 {
-    var prepared = ModuleInitialization.Prepare(Path.Combine(run, "sessions"), route, plan);
+    var prepared = ModuleInitialization.Prepare(Path.Combine(run, "sessions"), route, plan, sharedCustomPath: sharedCustom);
     var psi = ModuleInitialization.StartInfo(prepared, signIn, run);
     True(!psi.UseShellExecute && psi.FileName == route.ExecutablePath, route.Module.Id + " exact executable without shell");
     True(psi.ArgumentList.Contains("PROD") && psi.ArgumentList.Contains(route.Product.ProductCode) && psi.ArgumentList.Contains("-module=" + route.Module.Number)
         && psi.ArgumentList.Contains("GRAPHICS"), route.Module.Id + " standard graphical routing");
     True(psi.ArgumentList.Contains("-username=SYNTHETIC") && psi.ArgumentList.Contains("-mdb=/ALL"), route.Module.Id + " direct sign-in fields");
     string custom = File.ReadAllText(Path.Combine(prepared.Directory, "custom_evars.bat"), SepPaths.Gbk);
+    string sharedSnapshot = File.ReadAllText(sharedCustom);
     True(custom.Contains("set DPH000=") && custom.Contains("set MFL000="), route.Module.Id + " shared project environment");
+    True(sharedSnapshot.StartsWith(userCustom) && !sharedSnapshot.Contains("evarsOLD.bat"),
+        route.Module.Id + " shared CUSTOM preserves user and E3D plugin settings");
+    if (string.Equals(route.Product.Id, "e3d", StringComparison.OrdinalIgnoreCase))
+    {
+        True(custom == sharedSnapshot && custom.StartsWith(userCustom) && !custom.Contains("evarsOLD.bat"),
+            route.Module.Id + " E3D session CUSTOM matches shared snapshot and preserves user and plugin settings");
+    }
+    else
+    {
+        True(custom.Contains("set KEEP_THIS=yes") && !custom.Contains(PluginService.BlockStart) && !custom.Contains("C:\\Plugins") && !custom.Contains("evarsOLD.bat"),
+            route.Module.Id + " non-E3D session CUSTOM preserves user settings and strips E3D-only managed plugins");
+    }
+    string boundEvars = File.ReadAllText(Path.Combine(prepared.Directory, "evars.init"));
+    True(boundEvars.Contains("call \"" + Path.Combine(prepared.Directory, "custom_evars.bat") + "\"")
+        && !boundEvars.Contains("call \"%projects_dir%custom_evars.bat\""), route.Module.Id + " native hook reads the matching CUSTOM snapshot");
     True(!custom.Contains("PMLLIB", StringComparison.OrdinalIgnoreCase), route.Module.Id + " startup leaves plugin setup to the original product");
     True(Directory.EnumerateFiles(prepared.Directory).All(path => !File.ReadAllText(path).Contains(syntheticPassword)), route.Module.Id + " no password in launch files");
     string entry = File.ReadAllText(prepared.InitializerPath);
     True(entry.Contains("set aveva_design_installed_dir=" + route.Root + "\\")
         && !entry.Contains("%0") && !entry.Contains(route.InitializerPath)
-        && entry.Contains("set DPH000=") && !File.Exists(Path.Combine(prepared.Directory, "evars.init")),
-        route.Module.Id + " entry binds the product folder directly without nested CALL launch.init");
+        && entry.Contains("call \"" + Path.Combine(prepared.Directory, "evars.init") + "\""),
+        route.Module.Id + " entry binds product folder and environment snapshot without nested CALL launch.init");
     var native = ModuleInitialization.StartInfo(prepared, new LaunchSignIn(), run);
     True(!native.ArgumentList.Any(argument => argument.StartsWith("-username=") || argument.StartsWith("-password=")), route.Module.Id + " native login fallback has no credentials");
     nativeCases.Add(new { ModuleId = route.Module.Id, ProductId = route.Product.Id, Arguments = psi.ArgumentList.ToArray() });
@@ -152,6 +172,29 @@ True(before.All(pair => Hash(pair.Key) == pair.Value), "installed initializers r
 var first = ModuleInitialization.Prepare(Path.Combine(run, "sessions"), modules.Route("design"), plan);
 var second = ModuleInitialization.Prepare(Path.Combine(run, "sessions"), modules.Route("draw"), plan);
 True(first.Directory != second.Directory, "concurrent launch snapshots are independent");
+var seaPlan = new ProjectEnvironmentPlan("SEA", Array.Empty<ProjectRecord>(),
+    new Dictionary<string, string> { ["SEA000"] = "C:\\SEA\\sea000\\" }, new Dictionary<string, string>(), Array.Empty<string>(), Array.Empty<string>());
+var seaLaunch = ModuleInitialization.Prepare(Path.Combine(run, "sessions"), modules.Route("design"), seaPlan, sharedCustomPath: sharedCustom);
+True(!File.ReadAllText(sharedCustom).Contains("DPH000") && !File.ReadAllText(sharedCustom).Contains("MFL000")
+    && File.ReadAllText(sharedCustom).Contains("SEA000") && File.Exists(sharedCustom + ".sep-launch.bak"), "switch to SEA replaces DPH and references with backup");
+True(File.ReadAllText(Path.Combine(first.Directory, "custom_evars.bat")).Contains("DPH000"), "later selection preserves earlier module-switch snapshot");
+string cmdWrapper = Path.Combine(run, "verify-custom.bat");
+// cmd.exe opens .init files through their association; execute equivalent .bat copies instead.
+string cmdEntry = Path.Combine(seaLaunch.Directory, "launch-check.bat");
+string cmdEvars = Path.Combine(seaLaunch.Directory, "evars-check.bat");
+File.Copy(Path.Combine(seaLaunch.Directory, "evars.init"), cmdEvars);
+File.WriteAllText(cmdEntry, File.ReadAllText(seaLaunch.InitializerPath).Replace(Path.Combine(seaLaunch.Directory, "evars.init"), cmdEvars));
+File.WriteAllText(cmdWrapper, "@echo off\r\nset DPH000=\r\nset MFL000=\r\ncall \"" + cmdEntry
+    + "\"\r\necho RESULT_SEA=[%SEA000%]\r\necho RESULT_DPH=[%DPH000%]\r\necho RESULT_MFL=[%MFL000%]\r\necho RESULT_KEEP=[%KEEP_THIS%]\r\necho RESULT_ROOT=[%CUSTOM_ROOT%]\r\n");
+var cmdStart = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = false, RedirectStandardOutput = true };
+cmdStart.ArgumentList.Add("/d"); cmdStart.ArgumentList.Add("/c"); cmdStart.ArgumentList.Add(cmdWrapper);
+using (var cmd = System.Diagnostics.Process.Start(cmdStart)!)
+{
+    string output = await cmd.StandardOutput.ReadToEndAsync(); await cmd.WaitForExitAsync();
+    True(cmd.ExitCode == 0 && output.Contains("RESULT_SEA=[C:\\SEA\\sea000\\]") && output.Contains("RESULT_DPH=[]")
+        && output.Contains("RESULT_MFL=[]") && output.Contains("RESULT_KEEP=[yes]") && output.Contains("RESULT_ROOT=[" + library + "\\]"),
+        "actual initializer chain loads SEA without stale DPH and preserves CUSTOM settings and relative root");
+}
 var moduleOnly = ModuleInitialization.PrepareModuleOnly(Path.Combine(run, "sessions"), modules.Route("monitor"));
 var moduleOnlyStart = ModuleInitialization.StartInfo(moduleOnly, new(), run);
 True(moduleOnly.InitializerPath != modules.Route("monitor").InitializerPath && moduleOnly.Environment.Sources.Count == 0

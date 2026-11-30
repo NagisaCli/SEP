@@ -263,6 +263,8 @@
                                               PageType="{x:Type pages:PluginsPage}" Click="OnNavClick" />
                             <controls:NavItem x:Name="NavUsers" Content="{loc:Tr Nav_UserAdmin}" Symbol="People24" TileBrush="{DynamicResource SepTileGreenBrush}"
                                               PageType="{x:Type pages:UserAdminPage}" Click="OnNavClick" />
+                            <controls:NavItem x:Name="NavLicenses" Content="Licenses" Symbol="Key24" TileBrush="{DynamicResource SepTileOrangeBrush}"
+                                              PageType="{x:Type pages:LicensesPage}" Click="OnNavClick" />
                             <controls:NavItem x:Name="NavTools" Content="{loc:Tr Nav_Tools}" Symbol="Toolbox24" TileBrush="{DynamicResource SepTileTealBrush}"
                                               PageType="{x:Type pages:ToolsPage}" Click="OnNavClick" />
                         </StackPanel>

@@ -423,3 +423,74 @@ public class SquircleRadiusConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
 }
+
+/// <summary>
+/// A module's picture on the launch page: its glyph, or with parameter "tone" its tile colour. Takes a
+/// <see cref="Models.ModuleRoute"/> or a module id; unknown modules get a neutral app glyph.
+/// </summary>
+public class ModuleGlyphConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        string id = value switch
+        {
+            Models.ModuleRoute route => route.Module.Id,
+            string text => text,
+            _ => "",
+        };
+        // one product colour per family, one glyph per module
+        string module = id.Contains('-') ? id[(id.IndexOf('-') + 1)..] : id;
+        if (parameter as string == "tone")
+        {
+            string product = value is Models.ModuleRoute r ? r.Product.Id : id;
+            return product switch
+            {
+                "e3d" => module switch
+                {
+                    "design" => Controls.BadgeTone.Accent,
+                    "draw" or "isodraft" or "spooler" => Controls.BadgeTone.Info,
+                    "paragon" or "propcon" or "specon" => Controls.BadgeTone.Purple,
+                    "smm" => Controls.BadgeTone.Success,
+                    _ => Controls.BadgeTone.Neutral,
+                },
+                "admin" => module == "lexicon" ? Controls.BadgeTone.Warning : Controls.BadgeTone.Danger,
+                "engineering" => module is "monitor" ? Controls.BadgeTone.Neutral : Controls.BadgeTone.Success,
+                "diagrams" => module is "monitor" ? Controls.BadgeTone.Neutral : Controls.BadgeTone.Info,
+                _ => Controls.BadgeTone.Neutral,
+            };
+        }
+        return module switch
+        {
+            "design" => Wpf.Ui.Controls.SymbolRegular.Cube24,
+            "draw" => Wpf.Ui.Controls.SymbolRegular.DrawShape24,
+            "paragon" => Wpf.Ui.Controls.SymbolRegular.BookDatabase24,
+            "propcon" => Wpf.Ui.Controls.SymbolRegular.Box24,
+            "specon" => Wpf.Ui.Controls.SymbolRegular.Pipeline24,
+            "isodraft" => Wpf.Ui.Controls.SymbolRegular.DocumentOnePage24,
+            "spooler" => Wpf.Ui.Controls.SymbolRegular.Print24,
+            "smm" => Wpf.Ui.Controls.SymbolRegular.Diagram24,
+            "monitor" => Wpf.Ui.Controls.SymbolRegular.Pulse24,
+            "admin" => Wpf.Ui.Controls.SymbolRegular.ShieldKeyhole24,
+            "lexicon" => Wpf.Ui.Controls.SymbolRegular.Translate24,
+            "engineering" => Wpf.Ui.Controls.SymbolRegular.TagMultiple24,
+            "config" => Wpf.Ui.Controls.SymbolRegular.Settings24,
+            "diagrams" => Wpf.Ui.Controls.SymbolRegular.Flowchart24,
+            _ => Wpf.Ui.Controls.SymbolRegular.Apps24,
+        };
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
+}
+
+
+/// <summary>
+/// True when every bound value is set (not null, not false), otherwise null: lets a template trigger on
+/// <c>Tag = {x:Null}</c> treat several conditions as one ("module and project chosen").
+/// </summary>
+public class AllSetConverter : IMultiValueConverter
+{
+    public object? Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
+        values.All(value => value != null && value != DependencyProperty.UnsetValue && value is not false) ? true : null;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotImplementedException();
+}

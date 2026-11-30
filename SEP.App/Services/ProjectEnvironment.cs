@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace SEP.App.Services;
@@ -53,4 +54,22 @@ public static class ProjectEnvironment
             ? text.TrimEnd('\r', '\n') + "\r\n\r\n" + block
             : "@echo off\r\n\r\n" + block;
     }
+
+    public static string RewriteResolvedBlock(string text, IReadOnlyDictionary<string, string> variables)
+    {
+        var lines = new List<string> { ManagedStart };
+        foreach (var (key, value) in variables)
+        {
+            if (!Regex.IsMatch(key, @"^[A-Za-z0-9_]+$") || value.IndexOfAny(DangerousBatChars) >= 0)
+                throw new ArgumentException("The project environment contains unsupported initialization syntax.");
+            lines.Add("set " + key + "=" + value);
+        }
+        lines.Add(ManagedEnd);
+        text = ManagedBlockRe.Replace(text, string.Empty);
+        return text.TrimEnd('\r', '\n') + "\r\n\r\n" + string.Join("\r\n", lines) + "\r\n";
+    }
+
+    public static string CustomPath(string directory) => new[] { "custom_evars.bat", "custom_evar.bat" }
+        .Select(name => Path.Combine(directory, name)).FirstOrDefault(File.Exists)
+        ?? Path.Combine(directory, "custom_evars.bat");
 }

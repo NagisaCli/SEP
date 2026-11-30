@@ -2,9 +2,109 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:beh="clr-namespace:SEP.App.Behaviors"
+    xmlns:controls="clr-namespace:SEP.App.Controls"
+    xmlns:converters="clr-namespace:SEP.App.Converters"
     Title="Modules" Style="{StaticResource SepPage}">
     <Page.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="pack://application:,,,/SEP;component/Themes/ProjectCard.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <converters:AllSetConverter x:Key="AllSet"/>
+        <!-- One step of the "module, project, launch" strip. Header = the step number, Content = its label, Tag = set
+             (anything but null) once the step is done: the disc turns blue and a tick springs in over the number. -->
+        <Style x:Key="LaunchStep" TargetType="HeaderedContentControl">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="HeaderedContentControl">
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Width="24" Height="24">
+                                <Ellipse x:Name="Disc" Fill="{DynamicResource SepAccentStrongBrush}"/>
+                                <TextBlock x:Name="Number" Text="{TemplateBinding Header}" Style="{StaticResource SepCaption}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource SepText2Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+                                <ui:SymbolIcon x:Name="Tick" Symbol="Checkmark16" Filled="True" FontSize="13" Foreground="White"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                    <ui:SymbolIcon.RenderTransform><ScaleTransform x:Name="TickScale" ScaleX="1" ScaleY="1"/></ui:SymbolIcon.RenderTransform>
+                                </ui:SymbolIcon>
+                            </Grid>
+                            <ContentPresenter x:Name="Label" Margin="8,0,0,0" VerticalAlignment="Center" TextElement.FontWeight="SemiBold"
+                                              TextElement.Foreground="{DynamicResource SepTextBrush}"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Null}">
+                                <Setter TargetName="Disc" Property="Fill" Value="{DynamicResource SepFillBrush}"/>
+                                <Setter TargetName="Number" Property="Opacity" Value="1"/>
+                                <Setter TargetName="Label" Property="TextElement.Foreground" Value="{DynamicResource SepText2Brush}"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TickScale" Storyboard.TargetProperty="ScaleX" To="0" Duration="0:0:0.15"/>
+                                            <DoubleAnimation Storyboard.TargetName="TickScale" Storyboard.TargetProperty="ScaleY" To="0" Duration="0:0:0.15"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TickScale" Storyboard.TargetProperty="ScaleX" From="0.2" To="1" Duration="0:0:0.5">
+                                                <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.6"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="TickScale" Storyboard.TargetProperty="ScaleY" From="0.2" To="1" Duration="0:0:0.5">
+                                                <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.6"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- The link between two steps: a short track whose blue fill runs across once the step before it is done (Tag set). -->
+        <Style x:Key="LaunchStepLink" TargetType="ContentControl">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Margin" Value="12,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Grid Height="3">
+                            <Border CornerRadius="1.5" Background="{DynamicResource SepTrackBrush}"/>
+                            <Border CornerRadius="1.5" Background="{DynamicResource SepTintBrush}" RenderTransformOrigin="0,0.5">
+                                <Border.RenderTransform><ScaleTransform x:Name="FillScale" ScaleX="1"/></Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Null}">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="FillScale" Storyboard.TargetProperty="ScaleX" To="0" Duration="0:0:0.2"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="FillScale" Storyboard.TargetProperty="ScaleX" From="0" To="1" Duration="0:0:0.45">
+                                                <DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- A list row that reads as a selectable row: accent wash when chosen, grey wash on hover. -->
         <Style x:Key="LaunchListItem" TargetType="ListBoxItem">
             <Setter Property="Padding" Value="12,9"/>
@@ -38,6 +138,7 @@
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
             <Setter Property="VirtualizingPanel.IsVirtualizingWhenGrouping" Value="True"/>
         </Style>
+        </ResourceDictionary>
     </Page.Resources>
 
     <Grid Margin="32,26,32,24">
@@ -49,7 +150,22 @@
 
         <StackPanel Margin="0,0,0,18">
             <TextBlock Text="Launch workspace" Style="{StaticResource SepPageTitle}" FontSize="28"/>
-            <TextBlock Text="Pick a module, pick a project, launch. Double-click a project or press Enter to launch it." Style="{StaticResource SepBody}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0" beh:Reveal.Stagger="True"
+                        ToolTip="Double-click a project or press Enter to launch it.">
+                <HeaderedContentControl Style="{StaticResource LaunchStep}" Header="1" Content="Module" Tag="{Binding SelectedRoute}"/>
+                <ContentControl Style="{StaticResource LaunchStepLink}" Tag="{Binding SelectedRoute}"/>
+                <HeaderedContentControl Style="{StaticResource LaunchStep}" Header="2" Content="Project" Tag="{Binding SelectedProject}"/>
+                <ContentControl Style="{StaticResource LaunchStepLink}">
+                    <ContentControl.Tag>
+                        <MultiBinding Converter="{StaticResource AllSet}"><Binding Path="SelectedRoute"/><Binding Path="SelectedProject"/></MultiBinding>
+                    </ContentControl.Tag>
+                </ContentControl>
+                <HeaderedContentControl Style="{StaticResource LaunchStep}" Header="3" Content="Launch">
+                    <HeaderedContentControl.Tag>
+                        <MultiBinding Converter="{StaticResource AllSet}"><Binding Path="SelectedRoute"/><Binding Path="SelectedProject"/></MultiBinding>
+                    </HeaderedContentControl.Tag>
+                </HeaderedContentControl>
+            </StackPanel>
         </StackPanel>
 
         <Grid Grid.Row="1">
@@ -77,10 +193,12 @@
                         </ListBox.GroupStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Module.Label}" Style="{StaticResource SepBody}" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding Module.Executable}" Style="{StaticResource SepCaption}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                <Grid ToolTip="{Binding Module.Executable}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <controls:IconTile Size="Small" Symbol="{Binding Converter={StaticResource ModuleGlyphConverter}}"
+                                                       Tone="{Binding Converter={StaticResource ModuleGlyphConverter}, ConverterParameter=tone}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Module.Label}" Style="{StaticResource SepBody}" TextTrimming="CharacterEllipsis"
+                                               Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -108,13 +226,17 @@
                                 <DataTemplate>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="22"/>
+                                            <ColumnDefinition Width="40"/>
                                             <ColumnDefinition Width="Auto" MinWidth="64"/>
                                             <ColumnDefinition/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <ui:SymbolIcon Symbol="Star20" Filled="True" FontSize="14" Foreground="{DynamicResource SepWarningBrush}" VerticalAlignment="Center"
-                                                       Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}"/>
+                                        <Grid Width="28" Height="28" HorizontalAlignment="Left">
+                                            <ContentPresenter Content="{Binding Project}" ContentTemplate="{StaticResource ProjectMonogram}"/>
+                                            <ui:SymbolIcon Symbol="Star12" Filled="True" FontSize="12" Foreground="{DynamicResource SepWarningBrush}"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-5,-4"
+                                                           Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}"/>
+                                        </Grid>
                                         <TextBlock Grid.Column="1" Text="{Binding Code}" Style="{StaticResource SepBodyStrong}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                         <TextBlock Grid.Column="2" Text="{Binding Title}" Style="{StaticResource SepBody}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Grid.Column="3" Text="{Binding Library}" Style="{StaticResource SepCaption}" VerticalAlignment="Center" Margin="12,0,0,0"/>
@@ -130,18 +252,36 @@
         </Grid>
 
         <!-- Launch bar -->
-        <Border Grid.Row="2" Style="{StaticResource SepCard}" Margin="0,16,0,0" Padding="18,14">
-            <StackPanel>
+        <Border Grid.Row="2" Style="{StaticResource SepCard}" Margin="0,16,0,0" Padding="0">
+            <Grid>
+            <controls:ActivitySweep Height="3" VerticalAlignment="Top" Margin="18,0" Fill="{DynamicResource SepTintBrush}" IsActive="{Binding IsBusy}"/>
+            <StackPanel Margin="18,14">
                 <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <controls:IconTile Size="Medium" Margin="0,0,14,0" VerticalAlignment="Center" beh:Reveal.Pop="True"
+                                       Symbol="{Binding SelectedRoute, Converter={StaticResource ModuleGlyphConverter}}"
+                                       Tone="{Binding SelectedRoute, Converter={StaticResource ModuleGlyphConverter}, ConverterParameter=tone}"/>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding LaunchTitle}" Style="{StaticResource SepBodyStrong}" FontSize="15" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Style="{StaticResource SepCaption}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
-                            <Run Text="{Binding SignInSummary, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding StatusText, Mode=OneWay}"/>
-                        </TextBlock>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                            <controls:PulseDot DotSize="6" Margin="1,0,8,0" IsPulsing="{Binding IsBusy}">
+                                <controls:PulseDot.Style>
+                                    <Style TargetType="controls:PulseDot">
+                                        <Setter Property="Fill" Value="{DynamicResource SepSuccessBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource SepTintBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </controls:PulseDot.Style>
+                            </controls:PulseDot>
+                            <TextBlock Style="{StaticResource SepCaption}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                <Run Text="{Binding SignInSummary, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding StatusText, Mode=OneWay}"/>
+                            </TextBlock>
+                        </StackPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:ProgressRing IsIndeterminate="True" Width="22" Height="22" Margin="0,0,12,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <ui:Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
                         <ToggleButton x:Name="OptionsToggle" Content="Sign-in and options" Margin="0,0,8,0" MinHeight="36" Padding="14,0"/>
                         <ui:Button Content="Open without project" Command="{Binding OpenModuleCommand}" MinHeight="36" Margin="0,0,8,0"
@@ -189,6 +329,7 @@
                     </StackPanel>
                 </Grid>
             </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Page>
